@@ -60,14 +60,13 @@ chain per nightly run. A scenario holds one contract today.
 
 ### The gate that needed a decision
 
-`ContractDeployer[T]` is generic over one contract type, so a scenario holds one
-address. CDR-005 keys the registry by contract role, which implies more than one.
+`ContractDeployer[T]` is generic over one contract type, so a scenario drives one
+contract. CDR-005 stores a list per chain, which allows more than one.
 
-This plan does **not** change that interface. The registry stores a role-keyed
-map because changing the file format later is the one-way door, and the interface
-is not. A scenario with one contract reads the single role. When TokenOps needs
-three, it changes `ContractDeployer[T]` and finds the registry already shaped for
-it.
+This plan does **not** change that interface. The file format carries the list
+because changing the format later is the one-way door, and the interface is not.
+A scenario with one contract reads the single entry. When TokenOps needs three,
+it changes `ContractDeployer[T]` and finds the format already shaped for it.
 
 Recorded here so a reader sees the choice rather than inferring it from the code.
 

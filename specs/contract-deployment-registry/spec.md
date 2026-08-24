@@ -249,7 +249,7 @@ against the recorded hash.
 
 **CDR-008.** IF the code at a recorded address is absent, or its hash differs
 from the recorded hash, THEN the run MUST fail at startup. It MUST name the
-chain, the contract role, the address, and both hashes.
+chain, the contract name, the address, and both hashes.
 
 **CDR-014.** A registry entry MUST identify its chain by the EVM chain id and the
 genesis hash together. An entry MUST also record the genesis S3 URI.
@@ -335,7 +335,7 @@ operator decides whether the entry is wrong or the chain is.
 ### Recording a deployment
 
 **CDR-010.** WHEN a run deploys a contract, the run MUST emit a registry entry.
-The entry MUST hold the chain, the contract role, the address, and the runtime
+The entry MUST hold the chain, the contract name, the address, and the runtime
 code hash.
 
 **CDR-011.** A run MUST NOT modify the compiled-in registry. It MUST write what
@@ -552,7 +552,7 @@ would force a test to stand up a client or an HTTP fake. One method keeps the
 import list short enough to read, and a test supplies a struct.
 
 **Verify at startup, not lazily on first use.** Lazy verification costs nothing
-for a role no scenario reaches. It also means the run has already started, and
+for a contract no scenario reaches. It also means the run has already started, and
 already published numbers, when it discovers its contracts are wrong. Startup is
 the last point where failing is free.
 
@@ -562,11 +562,11 @@ so there is nothing to derive from. Extracting the runtime portion from creation
 bytecode is possible and fragile. The metadata Solidity appends also varies with
 compiler settings, so two honest builds can disagree.
 
-**`ContractDeployer[T]` stays generic over one contract.** CDR-005 keys the
-registry by role, which implies more than one. Changing the interface now would
-touch four implementors for a case no scenario has yet. The registry's file
-format is the one-way door and the interface is not. The format therefore carries
-the role map, and the interface changes when TokenOps needs it.
+**`ContractDeployer[T]` stays generic over one contract.** CDR-005 stores a list
+per chain, which allows more than one. Changing the interface now would touch
+four implementors for a case no scenario has yet. The registry's file format is
+the one-way door and the interface is not. The format therefore carries the list,
+and the interface changes when TokenOps needs it.
 
 **A JSON file, not Go source.** Generated Go would fail to compile on a bad
 entry, which is a better failure than a startup error. It also means an operator
@@ -622,12 +622,14 @@ A requirement with no test that names its ID is not done.
 - CDR-001 to CDR-005: drive a mock chain and assert which addresses the run binds
   and whether it sent a deployment.
 - CDR-006 to CDR-009: return absent code, then wrong code, from the mock. Assert
-  the startup error names the chain, the role, the address, and both hashes.
+  the startup error names the chain, the contract, the address, and both hashes.
 - CDR-010 and CDR-011: assert the emitted entry's fields, and assert the run left
   the committed registry unchanged.
 - CDR-014 to CDR-016: assert an entry matches on chain id and genesis hash, and
   that a forcing profile deploys where an entry exists.
 - CDR-021 to CDR-023: assert no scenario field holds an address, and that a run
-  with one scenario resolves one role.
+  with one scenario resolves one contract.
 - CDR-012: count startup requests against a mock, across two contract counts.
-- CDR-013: start two builders against one mock chain and assert both complete.
+- CDR-013: start two builders against one mock chain with distinct deployer keys
+  and assert each drives its own contract. Two builders sharing a key do not, and
+  the implementation documents that rather than asserting it.

@@ -189,11 +189,9 @@ type Scenario struct {
 	// ContractKey is the name this scenario's contract is recorded under in the
 	// chain file. It defaults to Name.
 	//
-	// Set it where two runs drive one chain and must not share a contract. The
-	// three arctic-1 canary cells are the case: they run one profile against one
-	// chain, so without distinct keys they bind one contract and contend on its
-	// storage. That contention is in neither profile, so all three would measure
-	// a workload nobody configured.
+	// Set it where two runs drive one chain and must not share a contract.
+	// Without distinct keys they bind one contract and contend on its storage,
+	// and that contention is in neither profile.
 	ContractKey string `json:"contractKey,omitempty"`
 	// ContractAddress names a contract deployed outside this repo. Set, the run
 	// binds it and consults no registry and deploys nothing. It is the escape
@@ -283,8 +281,9 @@ func (s *Scenario) Validate() error {
 // contracts on the chain, records none of them, and exits non-zero. Refusing up
 // front costs nothing and leaves the chain untouched.
 //
-// A caller MUST run this after merging command-line flags, because
-// --chain-record-path sets the field this reads.
+// main calls it after merging the flags, for an early exit before the metrics
+// server starts. prepareAll calls it too, so no caller of this package can skip
+// it.
 func (c *LoadConfig) ValidateRecording() error {
 	if c.ChainRecordPath == "" || c.GenesisHash != "" {
 		return nil

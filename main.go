@@ -68,7 +68,7 @@ func init() {
 	rootCmd.Flags().Bool("ramp-up", false, "Ramp up loadtest")
 	rootCmd.Flags().String("report-path", "", "Path to save the report")
 	rootCmd.Flags().StringArray("chain-file", nil, "Contract registry file describing the target chain and its deployed contracts. Repeatable; each layers over the registry compiled into the binary, and a later file wins.")
-	rootCmd.Flags().String("chain-record-path", "", "Where to write a chain file describing what this run deployed, for an operator to review and commit")
+	rootCmd.Flags().String("chain-record-path", "", "Where to write a chain file describing what this run deployed, for an operator to review and commit. In a pod use /dev/stdout: the deployed Job and canary Deployments mount their volumes read-only and set readOnlyRootFilesystem")
 	rootCmd.Flags().String("txs-dir", "", "Path to save the transactions")
 	rootCmd.Flags().Uint64("target-gas", 10_000_000, "Target gas per block")
 	rootCmd.Flags().Int("num-blocks-to-write", 100, "Number of blocks to write")

@@ -208,8 +208,8 @@ func (r *Registry) Sources() map[string]string {
 	return sources
 }
 
-// decodeStrict mirrors config.decodeStrict. A chain file that silently ignored a
-// misspelled key would resolve a contract nobody configured.
+// decodeStrict rejects an unknown field and trailing data. A chain file that
+// silently ignored a misspelled key would resolve a contract nobody configured.
 func decodeStrict(data []byte, v any) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()

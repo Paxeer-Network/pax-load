@@ -236,7 +236,7 @@ func NewGenerator(ctx context.Context, rng *mrand.Rand, cfg *config.LoadConfig, 
 	}
 
 	// Step 2: give every scenario the contract it drives
-	if _, err := b.prepareAll(ctx, deployer); err != nil {
+	if err := b.prepareAll(ctx, deployer); err != nil {
 		return nil, fmt.Errorf("failed to prepare scenarios: %w", err)
 	}
 

@@ -43,106 +43,133 @@ type binding struct {
 	deployed bool
 }
 
-// prepareAll gives every scenario instance the contract it drives, and reports
-// what it deployed.
+// prepareAll gives every scenario instance the contract it drives.
 //
-// It runs in three passes, and the order is the point. Every address is decided
+// The order is the point. Every address is decided
 // and every recorded address verified before anything deploys, so a stale entry
 // on the last scenario cannot leave a contract from the first one on the chain,
 // paid for and recorded nowhere. AS-3.3 requires that a failed run deployed
 // nothing, and only the ordering makes it true for a profile of more than one.
 //
-// One client serves all three passes and the recording that follows. It reads
+// One client serves every step here. It reads
 // code, and it binds. It is not the client that sends load: CreateTransactionOpts
 // sets auth.NoSend, so a bound contract hands the transaction back rather than
 // sending it, and the sender's own per-endpoint clients send.
-func (g *generatorBuilder) prepareAll(ctx context.Context, deployer types.Account) ([]*binding, error) {
+func (g *generatorBuilder) prepareAll(ctx context.Context, deployer types.Account) error {
 	if g.config.MockDeploy {
-		return nil, g.mockPrepareAll()
+		return g.mockPrepareAll()
 	}
 	if len(g.config.Endpoints) == 0 {
-		return nil, errors.New("no endpoints configured, so no contract can be resolved")
+		return errors.New("no endpoints configured, so no contract can be resolved")
+	}
+	// Here as well as in main: this is the function every caller of the package
+	// reaches, and the check exists to fire before the first deployment.
+	if err := g.config.ValidateRecording(); err != nil {
+		return err
 	}
 
 	reg, err := registry.Load(g.config.ChainFiles...)
 	if err != nil {
-		return nil, fmt.Errorf("load the contract registry: %w", err)
+		return fmt.Errorf("load the contract registry: %w", err)
 	}
 	logRegistrySource(reg, g.config.ChainID, g.config.GenesisHash)
 
 	client, err := ethclient.Dial(g.config.Endpoints[0])
 	if err != nil {
-		return nil, fmt.Errorf("dial %s: %w", g.config.Endpoints[0], err)
+		return fmt.Errorf("dial %s: %w", g.config.Endpoints[0], err)
 	}
 	defer client.Close()
 
-	bindings, err := g.planAllWithinBudget(ctx, reg, client)
+	bindings, err := g.planAll(ctx, reg, client)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := g.deployMissing(ctx, bindings, deployer); err != nil {
-		return nil, err
+		return err
 	}
 	if err := g.readyAll(); err != nil {
-		return nil, err
+		return err
 	}
 	if err := g.bindAll(client, bindings); err != nil {
-		return nil, err
+		return err
 	}
-	return bindings, g.recordDeployments(ctx, client, bindings)
+	return g.recordDeployments(ctx, client, bindings)
 }
 
-func (g *generatorBuilder) planAllWithinBudget(ctx context.Context,
-	reg *registry.Registry, client *ethclient.Client,
-) ([]*binding, error) {
-	var bindings []*binding
-	err := loadutils.WithinBudget(ctx, resolveTimeout, "contract resolution",
-		func(ctx context.Context) error {
-			var err error
-			bindings, err = g.planAll(ctx, reg, client)
-			return err
-		})
-	return bindings, err
-}
-
-// planAll groups the contract scenarios by the name their contract is recorded
-// under, then decides one address per group. It deploys nothing and sends
-// nothing, which is what makes AS-3.3 hold for a profile of more than one.
+// planAll decides one address per contract the profile drives. It deploys
+// nothing and sends nothing, which is what makes AS-3.3 hold for a profile of
+// more than one.
 func (g *generatorBuilder) planAll(ctx context.Context, reg *registry.Registry,
 	client *ethclient.Client,
 ) ([]*binding, error) {
+	bindings, err := groupByContractName(g.instances)
+	if err != nil {
+		return nil, err
+	}
+	// The budget covers the chain reads and nothing else. Grouping touches no
+	// network.
+	return bindings, loadutils.WithinBudget(ctx, resolveTimeout, "contract resolution",
+		func(ctx context.Context) error {
+			for _, b := range bindings {
+				if err := g.planOne(ctx, reg, client, b); err != nil {
+					return fmt.Errorf("prepare %s: %w", b.name, err)
+				}
+			}
+			return nil
+		})
+}
+
+// groupByContractName groups the contract scenarios by the name their contract
+// is recorded under. Instances in one group share one address, so they must
+// agree on how that address is chosen.
+func groupByContractName(instances []*scenarioInstance) ([]*binding, error) {
 	var bindings []*binding
 	byName := make(map[string]*binding)
 
-	for _, instance := range g.instances {
+	for _, instance := range instances {
 		if instance.Scenario.Binder() == nil {
 			continue
 		}
 		name := contractNameFor(instance)
-		if existing, ok := byName[name]; ok {
-			existing.instances = append(existing.instances, instance)
+		existing, ok := byName[name]
+		if !ok {
+			b := &binding{name: name, instances: []*scenarioInstance{instance}}
+			byName[name] = b
+			bindings = append(bindings, b)
 			continue
 		}
-		b := &binding{name: name, instances: []*scenarioInstance{instance}}
-		byName[name] = b
-		bindings = append(bindings, b)
-	}
-
-	for _, b := range bindings {
-		if err := g.planOne(ctx, reg, client, b); err != nil {
-			return nil, fmt.Errorf("prepare %s: %w", b.name, err)
+		if err := sameSelection(existing.instances[0], instance); err != nil {
+			return nil, err
 		}
+		existing.instances = append(existing.instances, instance)
 	}
 	return bindings, nil
+}
+
+// sameSelection rejects two instances of one contract that disagree on how its
+// address is chosen. The group resolves once, so one selection would be dropped
+// in silence, and the scenario that lost would measure against a contract nobody
+// configured for it.
+func sameSelection(first, next *scenarioInstance) error {
+	a, b := first.Config, next.Config
+	if a.ContractAddress == b.ContractAddress && a.ForceDeploy == b.ForceDeploy {
+		return nil
+	}
+	return fmt.Errorf(
+		"%s and %s both drive the contract named %q but choose its address "+
+			"differently (contractAddress %q/%q, forceDeploy %v/%v). Give them "+
+			"distinct contractKeys, or make the two agree",
+		first.Name, next.Name, contractNameFor(first),
+		a.ContractAddress, b.ContractAddress, a.ForceDeploy, b.ForceDeploy)
 }
 
 // planOne decides which address one contract binds, in a fixed order of
 // precedence: an explicit address from the profile, a forced deployment, a
 // registry entry, then a deployment because nothing named one.
 //
-// It reads the config of the group's first instance. Two instances sharing a
-// contract name share its address, so they must agree on how that address is
-// chosen; validate rejects the config where they do not.
+// It reads the config of the group's first instance. groupByContractName has
+// already rejected a group whose instances disagree on how the address is
+// chosen, so any instance would answer the same.
 func (g *generatorBuilder) planOne(ctx context.Context, reg *registry.Registry,
 	client *ethclient.Client, b *binding,
 ) error {
@@ -150,10 +177,6 @@ func (g *generatorBuilder) planOne(ctx context.Context, reg *registry.Registry,
 
 	if cfg.ContractAddress != "" {
 		address := common.HexToAddress(cfg.ContractAddress)
-		// An explicit address skips the registry, and it must not skip the code
-		// check. A typo would otherwise produce a full run of green metrics
-		// against an address that holds nothing: the calls succeed at the EVM
-		// layer, do nothing, and sei-load reads inclusion rather than execution.
 		if err := registry.VerifyHasCode(ctx, client, address); err != nil {
 			return fmt.Errorf("contractAddress %s: %w", address, err)
 		}
@@ -226,7 +249,8 @@ func (g *generatorBuilder) deployMissing(ctx context.Context, bindings []*bindin
 }
 
 // readyAll marks every scenario able to generate, including the ones that drive
-// no contract.
+// no contract. Those are the instances groupByContractName skipped, so this is
+// the only step that reaches them.
 func (g *generatorBuilder) readyAll() error {
 	for _, instance := range g.instances {
 		if err := instance.Scenario.Ready(g.config); err != nil {
@@ -306,9 +330,7 @@ func (g *generatorBuilder) mockPrepareAll() error {
 // An ephemeral chain's file is not committed. That chain disappears after the
 // run, so an entry naming it could never verify again, and every later run
 // reading it would fail.
-//
-// In a pod the only writable path is /dev/stdout: both deployed shapes mount
-// their volumes read-only and set readOnlyRootFilesystem.
+
 func (g *generatorBuilder) recordDeployments(ctx context.Context,
 	client *ethclient.Client, bindings []*binding,
 ) error {

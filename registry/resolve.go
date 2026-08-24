@@ -40,8 +40,8 @@ func (e *MismatchError) Error() string {
 	if e.Got == (common.Hash{}) {
 		return fmt.Sprintf(
 			"%s (chain %d): contract %s is recorded at %s, and that address holds no code. "+
-				"The registry entry is stale, most likely because the chain was re-genesised. "+
-				"Recorded code hash %s.",
+				"Either the entry is stale — a re-genesis is the usual cause — or the "+
+				"endpoint this run read is behind the chain. Recorded code hash %s.",
 			e.ChainName, e.ChainID, e.ContractName, e.Address, e.Want)
 	}
 	return fmt.Sprintf(

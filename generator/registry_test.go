@@ -518,3 +518,84 @@ func TestDuplicateScenarioNamesShareOneContract(t *testing.T) {
 	require.True(t, ok)
 	require.Len(t, written.Contracts, 1)
 }
+
+// TestGroupedInstancesMustAgreeOnSelection asserts the guard on the group.
+//
+// Two instances sharing a contract name share its address, so only one
+// selection can win. Without the guard the loser is dropped in silence: an
+// operator sets forceDeploy for virgin storage and gets a contract carrying
+// another run's state, with the profile asking for the right thing.
+func TestGroupedInstancesMustAgreeOnSelection(t *testing.T) {
+	elsewhere := "0x00000000000000000000000000000000000000EE"
+
+	cases := []struct {
+		name   string
+		second config.Scenario
+	}{
+		{"forceDeploy on only one", config.Scenario{
+			Name: scenarios.StorageRW, Weight: 1, ForceDeploy: true}},
+		{"contractAddress on only one", config.Scenario{
+			Name: scenarios.StorageRW, Weight: 1, ContractAddress: elsewhere}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			chain := newMockChain(t, mockChainConfig{})
+			cfg := &config.LoadConfig{
+				ChainID: testChainID, GenesisHash: testGenesisHash,
+				Endpoints: []string{chain.url},
+				Accounts:  &config.AccountConfig{Accounts: 4},
+				Scenarios: []config.Scenario{
+					{Name: scenarios.StorageRW, Weight: 1},
+					tc.second,
+				},
+			}
+
+			_, err := generator.NewGenerator(t.Context(), newTestRng(1), cfg,
+				types.NewAccount(false))
+			require.Error(t, err, "one instance's selection was dropped in silence")
+			require.ErrorContains(t, err, "distinct contractKeys")
+			require.Zero(t, chain.txCount(),
+				"the run deployed before rejecting the config")
+		})
+	}
+
+	// Two instances that agree still share one contract, which is the case
+	// TestDuplicateScenarioNamesShareOneContract covers. The guard rejects
+	// disagreement, not duplication.
+	t.Run("agreement is allowed", func(t *testing.T) {
+		chain := newMockChain(t, mockChainConfig{})
+		cfg := &config.LoadConfig{
+			ChainID: testChainID, GenesisHash: testGenesisHash,
+			Endpoints: []string{chain.url},
+			Accounts:  &config.AccountConfig{Accounts: 4},
+			Scenarios: []config.Scenario{
+				{Name: scenarios.StorageRW, Weight: 1, ForceDeploy: true},
+				{Name: scenarios.StorageRW, Weight: 1, ForceDeploy: true},
+			},
+		}
+		_, err := generator.NewGenerator(t.Context(), newTestRng(1), cfg,
+			types.NewAccount(false))
+		require.NoError(t, err)
+		require.Equal(t, 1, chain.txCount())
+	})
+}
+
+// TestRecordingIsRefusedBeforeAnyDeployment asserts the recording precondition
+// fires at the choke point, not only in main.
+//
+// A run configured to record but naming no genesisHash used to deploy every
+// contract and then fail on the write, leaving them on-chain and unrecorded.
+func TestRecordingIsRefusedBeforeAnyDeployment(t *testing.T) {
+	chain := newMockChain(t, mockChainConfig{})
+	cfg := oneContractConfig(chain, scenarios.StorageRW)
+	cfg.GenesisHash = ""
+	cfg.ChainRecordPath = filepath.Join(t.TempDir(), "out.json")
+
+	_, err := generator.NewGenerator(t.Context(), newTestRng(1), cfg,
+		types.NewAccount(false))
+	require.Error(t, err)
+	require.ErrorContains(t, err, "genesisHash")
+	require.Zero(t, chain.txCount(),
+		"the run deployed %d contract(s) before refusing to record", chain.txCount())
+}

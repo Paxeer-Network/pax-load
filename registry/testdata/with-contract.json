@@ -1,0 +1,13 @@
+{
+  "chainId": 713715,
+  "chainName": "fixture-with-contract",
+  "genesisHash": "3f1a9c4e2b7d8f0a1c3e5b7d9f0a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f6a",
+  "genesisS3URI": "s3://fixture-genesis-artifacts/fixture-with-contract/genesis.json",
+  "contracts": [
+    {
+      "name": "storagerw",
+      "address": "0x1234567890123456789012345678901234567890",
+      "codeHash": "0xabcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+    }
+  ]
+}

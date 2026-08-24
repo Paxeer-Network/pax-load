@@ -310,18 +310,22 @@ func logRegistrySource(reg *registry.Registry, chainID int64, genesisHash string
 
 // mockPrepareAll binds against a nil backend, which builds transactions and
 // never sends one.
+//
+// It groups by contract name the way the live path does, so a --dry-run of a
+// profile naming one scenario twice previews the one shared contract that a real
+// run would give it.
 func (g *generatorBuilder) mockPrepareAll() error {
-	for _, instance := range g.instances {
-		if err := instance.Scenario.Ready(g.config); err != nil {
-			return err
-		}
-		if binder := instance.Scenario.Binder(); binder != nil {
-			if err := binder(nil, types.NewAccount(false).Address); err != nil {
-				return err
-			}
-		}
+	bindings, err := groupByContractName(g.instances)
+	if err != nil {
+		return err
 	}
-	return nil
+	if err := g.readyAll(); err != nil {
+		return err
+	}
+	for _, b := range bindings {
+		b.address = types.NewAccount(false).Address
+	}
+	return g.bindAll(nil, bindings)
 }
 
 // recordDeployments writes a chain file describing what this run deployed, for

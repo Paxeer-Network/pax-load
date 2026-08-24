@@ -10,10 +10,10 @@
 //
 // # Import boundary
 //
-// This package imports no other sei-load package except generator/bindings.
-// boundary_test.go asserts that. The rule is what keeps this package
-// extractable: reaching for config or types would tie the registry to the load
-// generator it exists to stay independent of.
+// This package imports no sei-load package at all today. The contract bindings
+// are the only one it may, and boundary_test.go asserts that ceiling. The rule
+// is what keeps this package extractable: reaching for config or types would tie
+// the registry to the load generator it exists to stay independent of.
 //
 // The one chain call this package makes is CodeReader.CodeAt. A caller supplies
 // an *ethclient.Client, or a test supplies a fake, so this package imports no

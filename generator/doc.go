@@ -37,7 +37,7 @@
 // # Deployment nonces
 //
 // A deployment leaves its nonce unset, so go-ethereum reads the deployer's
-// pending nonce from the chain, and deployPlanned waits for the receipt before
+// pending nonce from the chain, and deployMissing waits for the receipt before
 // it sends the next one. This is what makes a deployer with on-chain history safe:
 // the funding root has spent nonces before the run, and spends more right after
 // these deployments when it funds the pool. A nonce derived from the instance
@@ -59,12 +59,15 @@
 // workload nobody configured.
 //
 // Sequential runs on one key are safe, because the second reads a nonce the first
-// advanced. Concurrent runs are not. Give each concurrent run its own deployer
-// key until this is fixed.
+// advanced. Concurrent runs are not, and a profile cannot avoid it: funder.Deployer
+// returns the funding root, so an operator has no way to give two pods different
+// deployer keys. Closing this needs a code change, not configuration.
 //
 // # Mock deploy
 //
-// Under config.MockDeploy no deployment reaches a chain. Each instance binds at
-// a random address against a nil backend, which is enough to shape calldata, and the
-// deployer goes unused. This is the path --dry-run and the unit tests take.
+// Under config.MockDeploy no deployment reaches a chain. Each contract gets one
+// random address, shared by the instances that drive it exactly as a live run
+// shares a resolved one, and the bind backend is nil, which is enough to shape
+// calldata. The deployer goes unused. This is the path --dry-run and the unit
+// tests take.
 package generator

@@ -10,11 +10,13 @@ import (
 // sei-load package; anything else is the standard library or a third party.
 const modulePath = "github.com/sei-protocol/sei-load"
 
-// allowedInternalDeps are the sei-load packages the registry may import.
+// allowedInternalDeps is the ceiling CDR-017 sets, not a list of what the
+// registry uses. It imports none of these today.
 //
-// generator/bindings holds the ABI and the bytecode the registry hashes against.
-// Nothing else belongs here: reaching for config or types would tie the registry
-// to the load generator, and CDR-017 exists to stop that.
+// The contract bindings are on it because a later task may need an ABI here. The
+// registry does not hash compiled bytecode — it hashes what eth_getCode serves —
+// so nothing needs them yet. Nothing else belongs here: reaching for config or
+// types would tie the registry to the load generator.
 var allowedInternalDeps = map[string]bool{
 	modulePath + "/generator/bindings": true,
 }

@@ -89,7 +89,7 @@ func TestStorageRWDeployAndGenerate(t *testing.T) {
 }
 
 // newAttachedStorageRW builds a StorageRW scenario from sc and attaches it at a
-// known address under mock deploy, mirroring generator.mockDeployAll. It returns
+// known address under mock deploy, mirroring generator.mockPrepareAll. It returns
 // the generator and a tx scenario carrying a funded sender.
 func newAttachedStorageRW(t *testing.T, sc config.Scenario) (scenarios.TxGenerator, *types.TxScenario) {
 	t.Helper()

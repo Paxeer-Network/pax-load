@@ -2,7 +2,7 @@
 
 Status: DRAFT
 Owner: platform
-Linear: TBD
+Linear: PLT-1060, implemented by PLT-1055 to PLT-1059
 
 ## Anchors
 

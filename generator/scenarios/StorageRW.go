@@ -93,34 +93,6 @@ func (s *StorageRWScenario) SetContract(contract *bindings.StorageRWv1) {
 	s.contract = contract
 }
 
-// Attach implements TxGenerator interface - attaches to an existing contract
-func (s *StorageRWScenario) Attach(config *config.LoadConfig, address common.Address) error {
-	// Call base Attach to set deployed flag and config
-	if err := s.ContractScenarioBase.Attach(config, address); err != nil {
-		return err
-	}
-
-	var client *ethclient.Client
-	var err error
-	if !config.MockDeploy {
-		client, err = ethclient.Dial(config.Endpoints[0])
-		if err != nil {
-			return err
-		}
-	}
-
-	s.contract, err = bindings.NewStorageRWv1(address, client)
-	return err
-}
-
-// CreateContractTransaction implements ContractDeployer interface - builds one
-// StorageRWv1 transaction whose slot (key contention), calldata pad (tx size),
-// and operation are drawn from the scenario config. With none of the three
-// configured it falls back to a single-slot empty-pad rmw and draws no
-// randomness. See package doc for the gas rationale.
-//
-// The draws run in a fixed order: slot, then pad, then operation. That order
-// must stay stable — all three share the run's single PRNG, so reordering them
 // shifts every subsequent draw and diverges a replay at the same seed.
 func (s *StorageRWScenario) CreateContractTransaction(rng *mrand.Rand, auth *bind.TransactOpts, scenario *types.TxScenario) (*ethtypes.Transaction, error) {
 	slot, err := s.pickSlot(rng)

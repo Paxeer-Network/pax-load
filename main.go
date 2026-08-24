@@ -67,6 +67,8 @@ func init() {
 	rootCmd.Flags().String("metricsListenAddr", "0.0.0.0:9090", "The ip:port on which to export prometheus metrics.")
 	rootCmd.Flags().Bool("ramp-up", false, "Ramp up loadtest")
 	rootCmd.Flags().String("report-path", "", "Path to save the report")
+	rootCmd.Flags().StringArray("chain-file", nil, "Contract registry file describing the target chain and its deployed contracts. Repeatable; each layers over the registry compiled into the binary, and a later file wins.")
+	rootCmd.Flags().String("chain-record-path", "", "Where to write a chain file describing what this run deployed, for an operator to review and commit")
 	rootCmd.Flags().String("txs-dir", "", "Path to save the transactions")
 	rootCmd.Flags().Uint64("target-gas", 10_000_000, "Target gas per block")
 	rootCmd.Flags().Int("num-blocks-to-write", 100, "Number of blocks to write")
@@ -125,6 +127,15 @@ func runLoadTest(ctx context.Context, cmd *cobra.Command) error {
 	// Enable mock deployment in dry-run mode
 	if cfg.Settings.DryRun {
 		cfg.MockDeploy = true
+	}
+
+	// A --chain-file layers over what the profile already named, so a
+	// deployment can add a chain without rewriting the profile it ships.
+	if chainFiles, err := cmd.Flags().GetStringArray("chain-file"); err == nil && len(chainFiles) > 0 {
+		cfg.ChainFiles = append(cfg.ChainFiles, chainFiles...)
+	}
+	if recordPath, err := cmd.Flags().GetString("chain-record-path"); err == nil && recordPath != "" {
+		cfg.ChainRecordPath = recordPath
 	}
 
 	log.Printf("🚀 Starting Sei Chain Load Test v2")

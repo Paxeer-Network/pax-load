@@ -25,6 +25,9 @@ type scenarioInstance struct {
 	Weight   int
 	Scenario scenarios.TxGenerator
 	Accounts *types.AccountPool
+	// Config is the profile entry that produced this instance. The preparation
+	// step reads it to decide which address the scenario binds.
+	Config config.Scenario
 }
 
 // generatorBuilder manages scenario creation and deployment from config
@@ -83,47 +86,10 @@ func (g *generatorBuilder) createScenarios() error {
 			Weight:   scenarioCfg.Weight,
 			Scenario: scenario,
 			Accounts: accountPool,
+			Config:   scenarioCfg,
 		}
 
 		g.instances = append(g.instances, instance)
-	}
-
-	return nil
-}
-
-// mockDeployAll deploys all scenario instances that require deployment (for unit tests).
-func (g *generatorBuilder) mockDeployAll() error {
-	for _, instance := range g.instances {
-		addr := types.NewAccount(false).Address
-		if err := instance.Scenario.Attach(g.config, addr); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// deployAll deploys all scenario instances that require deployment, from the
-// deployer the run was handed. Sequential by design (see package doc): each
-// deployment reads its nonce from the chain and is mined before the next is
-// sent, so one deployer key stays in one ordered nonce stream.
-func (g *generatorBuilder) deployAll(ctx context.Context, deployer types.Account) error {
-	if g.config.MockDeploy {
-		return g.mockDeployAll()
-	}
-	if deployer.PrivKey == nil {
-		return errors.New("deployer has no private key (a live deployment must be signed)")
-	}
-
-	log.Printf("Deploying %d scenarios from %s", len(g.instances), deployer.Address.Hex())
-	for _, instance := range g.instances {
-		log.Printf("Deploying scenario %s", instance.Name)
-		address, err := instance.Scenario.Deploy(ctx, g.config, deployer)
-		if err != nil {
-			return fmt.Errorf("deploy %s: %w", instance.Name, err)
-		}
-		if address != (common.Address{}) {
-			log.Printf("🚀 Deployed %s at address: %s\n", instance.Name, address.Hex())
-		}
 	}
 
 	return nil
@@ -151,9 +117,9 @@ type TxSender interface {
 func (g *Generator) Prewarm(ctx context.Context, rng *mrand.Rand, cfg *config.LoadConfig, txSender TxSender) error {
 	// Create EVMTransfer scenario for prewarming
 	evmScenario := scenarios.NewEVMTransferScenario(config.Scenario{})
-	// EVMTransfer needs no contract, so attaching is all that marks it ready.
-	if err := evmScenario.Attach(cfg, common.Address{}); err != nil {
-		return fmt.Errorf("evmScenario.Attach(): %w", err)
+	// EVMTransfer drives no contract, so marking it ready is all it needs.
+	if err := evmScenario.Ready(cfg); err != nil {
+		return fmt.Errorf("evmScenario.Ready(): %w", err)
 	}
 	for _, account := range g.Accounts() {
 		// Create self-transfer transaction
@@ -269,9 +235,13 @@ func NewGenerator(ctx context.Context, rng *mrand.Rand, cfg *config.LoadConfig, 
 		return nil, fmt.Errorf("failed to create scenarios: %w", err)
 	}
 
-	// Step 2: Deploy all scenarios
-	if err := b.deployAll(ctx, deployer); err != nil {
-		return nil, fmt.Errorf("failed to deploy scenarios: %w", err)
+	// Step 2: give every scenario the contract it drives
+	prepared, err := b.prepareAll(ctx, deployer)
+	if err != nil {
+		return nil, fmt.Errorf("failed to prepare scenarios: %w", err)
+	}
+	if err := b.recordDeployments(ctx, prepared); err != nil {
+		return nil, fmt.Errorf("failed to record what was deployed: %w", err)
 	}
 
 	// Step 3: Create weighted scenarioGenerator

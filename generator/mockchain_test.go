@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math/big"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -24,7 +25,14 @@ type mockChainConfig struct {
 	baseNonce map[common.Address]uint64
 	// revertDeployments mines every contract creation with a failed status.
 	revertDeployments bool
+	// code serves per-address runtime code, so a test can make a recorded
+	// address hold nothing or hold the wrong contract. Nil serves defaultCode
+	// everywhere, which is what a deployment test wants.
+	code map[common.Address][]byte
 }
+
+// defaultCode is what GetCode serves when a test sets no per-address code.
+var defaultCode = []byte{0x60, 0x00}
 
 // mockChain serves the smallest eth JSON-RPC surface a deployment needs. It
 // mines every transaction on arrival, reports a sender's pending nonce as its
@@ -39,6 +47,9 @@ type mockChain struct {
 type mockChainState struct {
 	mined  []minedTx
 	byHash map[common.Hash]minedTx
+	// codeReads records every address GetCode was asked for, in order, so a test
+	// can assert the startup read count and which contracts it covered.
+	codeReads []common.Address
 }
 
 // minedTx is one transaction the chain accepted. contract is the created
@@ -121,8 +132,23 @@ func (m *mockChain) GetBalance(_ context.Context, _ common.Address, _ rpc.BlockN
 	return (*hexutil.Big)(new(big.Int)), nil
 }
 
-func (m *mockChain) GetCode(_ context.Context, _ common.Address, _ rpc.BlockNumberOrHash) (hexutil.Bytes, error) {
-	return hexutil.Bytes{0x60, 0x00}, nil
+func (m *mockChain) GetCode(_ context.Context, addr common.Address, _ rpc.BlockNumberOrHash) (hexutil.Bytes, error) {
+	for state := range m.state.Lock() {
+		state.codeReads = append(state.codeReads, addr)
+	}
+	if m.cfg.code == nil {
+		return defaultCode, nil
+	}
+	return m.cfg.code[addr], nil
+}
+
+// codeReads returns every address GetCode was asked for, in order.
+func (m *mockChain) codeReads() []common.Address {
+	var reads []common.Address
+	for state := range m.state.Lock() {
+		reads = slices.Clone(state.codeReads)
+	}
+	return reads
 }
 
 func (m *mockChain) EstimateGas(_ context.Context, _ json.RawMessage, _ *rpc.BlockNumberOrHash) (hexutil.Uint64, error) {

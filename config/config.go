@@ -13,6 +13,19 @@ import (
 // LoadConfig stores the configuration for load-related settings.
 type LoadConfig struct {
 	ChainID int64 `json:"chainId,omitempty"`
+	// GenesisHash is the other half of the chain's identity, and the registry
+	// matches on it alongside ChainID. An EVM chain id alone does not identify a
+	// chain instance: a devnet keeps its id across a re-genesis, so an entry
+	// recorded before the re-genesis names an address that no longer holds its
+	// contract. Bare hex, matching SeiNetwork.Status.GenesisHash.
+	GenesisHash string `json:"genesisHash,omitempty"`
+	// ChainFiles are contract registry files the deployment supplies, layered
+	// over the registry compiled into the binary in the order given. The
+	// --chain-file flag appends to this.
+	ChainFiles []string `json:"chainFiles,omitempty"`
+	// ChainRecordPath is where a run writes what it deployed, as a chain file an
+	// operator reviews and commits. Empty writes nothing.
+	ChainRecordPath string `json:"chainRecordPath,omitempty"`
 	// SeiChainID is the textual chain ID used for tagging metric collection.
 	SeiChainID string         `json:"seiChainID,omitempty"`
 	Endpoints  []string       `json:"endpoints"`
@@ -171,6 +184,16 @@ type Scenario struct {
 	// by operation name. Absent (the default) selects the scenario's first
 	// declared operation; see operation.go.
 	Operations OperationMix `json:"operations,omitempty"`
+	// ContractAddress names a contract deployed outside this repo. Set, the run
+	// binds it and consults no registry and deploys nothing. It is the escape
+	// hatch for a contract the registry does not and should not describe.
+	ContractAddress string `json:"contractAddress,omitempty"`
+	// ForceDeploy deploys a fresh contract even where the registry holds an
+	// entry for this chain. It exists for measuring deployment itself, and for
+	// a run that must not touch state another run has already written.
+	//
+	// It is an opt-out, not a mode: everything after resolution is unchanged.
+	ForceDeploy bool `json:"forceDeploy,omitempty"`
 }
 
 const (

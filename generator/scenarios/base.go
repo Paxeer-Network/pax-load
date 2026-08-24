@@ -36,9 +36,24 @@ type TxGenerator interface {
 	// transaction reaches the metrics without the dimension.
 	Operation() string
 	Generate(rng *mrand.Rand, scenario *types.TxScenario) (*ethtypes.Transaction, error)
-	Attach(config *config.LoadConfig, address common.Address) error
+	// Ready marks the scenario able to generate, and records the config it
+	// generates against. It takes no address: an address is a fact about
+	// deployment, and a scenario's job is to shape a transaction.
+	Ready(config *config.LoadConfig) error
+	// Binder returns the hand-off a preparation step drives to give this
+	// scenario its contract, or nil for a scenario that drives none. The step
+	// supplies the backend and the address, so no scenario opens a connection.
+	Binder() ContractBinder
 	Deploy(ctx context.Context, config *config.LoadConfig, deployer types.Account) (common.Address, error)
 }
+
+// ContractBinder binds one contract and hands the instance to the scenario that
+// drives it. A scenario builds one at construction, where its contract type is
+// known, so a preparation step can drive it without knowing that type.
+//
+// The step owns the backend and the address. That is what keeps a scenario from
+// dialing its own client and from holding an address as state.
+type ContractBinder func(backend bind.ContractBackend, address common.Address) error
 
 // ScenarioDeployer defines the interface for scenario-specific deployment logic
 // This can be implemented by both contract and non-contract scenarios
@@ -48,9 +63,6 @@ type ScenarioDeployer interface {
 	// address, erroring if the deployment does not mine successfully.
 	// For non-contracts: performs any initialization and returns zero address.
 	DeployScenario(ctx context.Context, config *config.LoadConfig, deployer types.Account) (common.Address, error)
-
-	// AttachScenario connects to an existing contract.
-	AttachScenario(config *config.LoadConfig, address common.Address) common.Address
 
 	// CreateTransaction creates a transaction for this scenario
 	CreateTransaction(rng *mrand.Rand, config *config.LoadConfig, scenario *types.TxScenario) (*ethtypes.Transaction, error)
@@ -77,11 +89,13 @@ type ContractDeployer[T any] interface {
 	CreateContractTransaction(rng *mrand.Rand, auth *bind.TransactOpts, scenario *types.TxScenario) (*ethtypes.Transaction, error)
 }
 
-// ScenarioBase provides common functionality for all scenarios
+// ScenarioBase holds no contract address. CDR-021 keeps an address out of a
+// scenario: an address is a fact about deployment, and a scenario's job is to
+// shape a transaction. The preparation step holds it, binds with it, and hands
+// over the bound instance.
 type ScenarioBase struct {
 	config   *config.LoadConfig
 	deployed bool
-	address  common.Address
 	deployer ScenarioDeployer
 
 	scenarioConfig config.Scenario
@@ -104,18 +118,21 @@ func (s *ScenarioBase) Deploy(ctx context.Context, config *config.LoadConfig, de
 	if err != nil {
 		return common.Address{}, err
 	}
-	s.address = address
 	s.deployed = true
-	return s.address, nil
+	return address, nil
 }
 
-// Attach connects to an existing contract.
-func (s *ScenarioBase) Attach(config *config.LoadConfig, address common.Address) error {
+// Ready marks the scenario able to generate, against the config supplied. A
+// scenario that drives a contract is bound separately, through Binder.
+func (s *ScenarioBase) Ready(config *config.LoadConfig) error {
 	s.config = config
-	s.address = s.deployer.AttachScenario(config, address)
 	s.deployed = true
 	return nil
 }
+
+// Binder reports that this scenario drives no contract. A contract scenario
+// overrides it.
+func (s *ScenarioBase) Binder() ContractBinder { return nil }
 
 // Generate handles the common transaction generation flow
 func (s *ScenarioBase) Generate(rng *mrand.Rand, scenario *types.TxScenario) (*ethtypes.Transaction, error) {
@@ -129,11 +146,6 @@ func (s *ScenarioBase) Generate(rng *mrand.Rand, scenario *types.TxScenario) (*e
 // GetConfig returns the configuration
 func (s *ScenarioBase) GetConfig() *config.LoadConfig {
 	return s.config
-}
-
-// GetAddress returns the deployed contract address (zero address for non-contract scenarios)
-func (s *ScenarioBase) GetAddress() common.Address {
-	return s.address
 }
 
 // ContractScenarioBase provides common functionality for contract scenarios
@@ -156,23 +168,22 @@ func dial(config *config.LoadConfig) (*ethclient.Client, error) {
 	return ethclient.Dial(config.Endpoints[0])
 }
 
-// AttachScenario implements AttachScenario interface for contract scenarios
-func (c *ContractScenarioBase[T]) AttachScenario(config *config.LoadConfig, address common.Address) common.Address {
-	client, err := dial(config)
-	if err != nil {
-		panic("Failed to connect to Ethereum client: " + err.Error())
+// Binder returns the hand-off that binds this scenario's contract and stores the
+// instance. The preparation step supplies its own backend and the address it
+// resolved, so this scenario opens no connection and keeps no address.
+//
+// It replaces AttachScenario, which dialed a client of its own and panicked when
+// either the dial or the bind failed. A startup failure now names the contract
+// that could not bind instead of unwinding the process.
+func (c *ContractScenarioBase[T]) Binder() ContractBinder {
+	return func(backend bind.ContractBackend, address common.Address) error {
+		contract, err := c.deployer.GetBindFunc()(address, backend)
+		if err != nil {
+			return fmt.Errorf("bind contract at %s: %w", address, err)
+		}
+		c.deployer.SetContract(contract)
+		return nil
 	}
-
-	// Bind contract instance using the provided bind function
-	bindFunc := c.deployer.GetBindFunc()
-	contract, err := bindFunc(address, client)
-	if err != nil {
-		panic("Failed to bind contract: " + err.Error())
-	}
-
-	// Store the contract instance
-	c.deployer.SetContract(contract)
-	return address
 }
 
 // deployTimeout bounds one deployment end to end: the nonce fetch, the send, and

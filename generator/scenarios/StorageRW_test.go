@@ -46,9 +46,10 @@ func TestStorageRWDeployAndGenerate(t *testing.T) {
 
 	gen := scenarios.CreateScenario(config.Scenario{Name: scenarios.StorageRW})
 
-	// Mirror generator.mockDeployAll: attach the bound contract at a known address.
+	// Mirror generator.mockPrepareAll: mark ready, then bind at a known address.
 	contractAddr := types.GenerateAccounts(1, false)[0].Address
-	require.NoError(t, gen.Attach(cfg, contractAddr))
+	require.NoError(t, gen.Ready(cfg))
+	require.NoError(t, gen.Binder()(nil, contractAddr))
 
 	// Build the tx scenario the way the weighted generator does: a funded sender.
 	sender := types.GenerateAccounts(1, true)[0]
@@ -99,7 +100,8 @@ func newAttachedStorageRW(t *testing.T, sc config.Scenario) (scenarios.TxGenerat
 		Endpoints:  []string{"http://localhost:8545"},
 	}
 	gen := scenarios.CreateScenario(sc)
-	require.NoError(t, gen.Attach(cfg, types.GenerateAccounts(1, false)[0].Address))
+	require.NoError(t, gen.Ready(cfg))
+	require.NoError(t, gen.Binder()(nil, types.GenerateAccounts(1, false)[0].Address))
 	return gen, &types.TxScenario{
 		Name:   scenarios.StorageRW,
 		Nonce:  0,

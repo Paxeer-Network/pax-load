@@ -87,7 +87,7 @@ func TestDeployFailureIsAnError(t *testing.T) {
 	chain := newMockChain(t, mockChainConfig{revertDeployments: true})
 
 	_, err := generator.NewGenerator(t.Context(), newTestRng(1), contractConfig(chain), deployer)
-	require.ErrorContains(t, err, "failed to deploy scenarios")
+	require.ErrorContains(t, err, "failed to prepare scenarios")
 	require.ErrorContains(t, err, scenarios.StorageRW)
 	require.ErrorContains(t, err, "deployment transaction failed with status 0")
 }

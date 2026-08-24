@@ -50,13 +50,6 @@ func (s *EVMTransferScenario) DeployScenario(ctx context.Context, config *config
 	return common.Address{}, nil
 }
 
-// AttachScenario implements ScenarioDeployer interface - no attachment needed for ETH transfers.
-func (s *EVMTransferScenario) AttachScenario(config *config.LoadConfig, address common.Address) common.Address {
-	// No attachment needed for simple ETH transfers
-	// Return zero address to indicate no contract deployment
-	return common.Address{}
-}
-
 // CreateTransaction implements ScenarioDeployer interface - creates ETH transfer transaction
 func (s *EVMTransferScenario) CreateTransaction(rng *mrand.Rand, config *config.LoadConfig, scenario *types2.TxScenario) (*ethtypes.Transaction, error) {
 	// Create transaction with value transfer

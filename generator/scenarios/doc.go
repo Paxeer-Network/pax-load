@@ -4,7 +4,8 @@
 //
 // # The contract-scenario pattern
 //
-// Every scenario satisfies TxGenerator (Name/Generate/Attach/Deploy). Non-contract
+// Every scenario satisfies TxGenerator (Name/Operation/Generate/Ready/Binder/
+// Deploy). Non-contract
 // scenarios (the EVMTransfer family) implement it directly; contract scenarios
 // compose ContractScenarioBase[T], which factors out the deploy-wait-bind flow
 // and the per-tx auth construction so the concrete scenario only supplies its
@@ -14,22 +15,26 @@
 // binding) and implements ContractDeployer[T]:
 //
 //   - DeployContract — deploy the contract for this run.
-//   - GetBindFunc    — return the binding's constructor so the base can bind the
-//     deployed (or attached) address.
+//   - GetBindFunc    — return the binding's constructor, so a caller holding no
+//     knowledge of T can bind the address it resolved.
 //   - SetContract    — receive the bound instance for later CreateContractTransaction
 //     calls.
 //   - CreateContractTransaction — build one load transaction against the contract.
 //
 // The base owns the rest: DeployScenario deploys, waits for the receipt, asserts
-// success, then binds and hands back the instance via SetContract; AttachScenario
-// binds an already-deployed address the same way; CreateTransaction builds the
-// per-tx auth and delegates to CreateContractTransaction.
+// success, then binds and hands back the instance via SetContract; Binder returns
+// the closure a preparation step drives to bind an already-deployed address, with
+// the step's own client; CreateTransaction builds the per-tx auth and delegates to
+// CreateContractTransaction.
+//
+// A scenario never holds a contract address and never opens a connection. An
+// address is a fact about deployment, and a scenario shapes transactions.
 //
 // # MockDeploy attach
 //
-// Under config.MockDeploy a scenario attaches to a known address without a live
+// Under config.MockDeploy a scenario binds a known address without a live
 // endpoint, so the bind backend is nil. This is the path the tests and
-// generator.mockDeployAll exercise: bind at an address, produce calldata, but
+// generator.mockPrepareAll exercise: bind at an address, produce calldata, but
 // never send. CreateContractTransaction must therefore stay pure (it shapes a
 // transaction; it does not touch the chain).
 //

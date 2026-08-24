@@ -97,6 +97,25 @@ func codeHashAt(ctx context.Context, code CodeReader, addr common.Address) (comm
 	return crypto.Keccak256Hash(runtime), nil
 }
 
+// VerifyHasCode reports whether an address holds any contract code. It is the
+// check for an address the registry does not describe, where there is no
+// recorded hash to compare against.
+//
+// A call to an address holding no code succeeds at the EVM layer and does
+// nothing, and a load generator that reads inclusion rather than execution
+// cannot see that. This is the difference between an address nobody verified and
+// a run that measures nothing.
+func VerifyHasCode(ctx context.Context, code CodeReader, addr common.Address) error {
+	hash, err := codeHashAt(ctx, code, addr)
+	if err != nil {
+		return fmt.Errorf("read code at %s: %w", addr, err)
+	}
+	if hash == (common.Hash{}) {
+		return fmt.Errorf("%s holds no code", addr)
+	}
+	return nil
+}
+
 // Resolve returns the address for a named contract, and reports whether the
 // caller needs to deploy. It verifies before it returns an address.
 //

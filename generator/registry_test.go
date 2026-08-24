@@ -304,18 +304,32 @@ func TestUndrivenContractIsNeverRead(t *testing.T) {
 		"the run read a contract no scenario in its profile drives")
 }
 
-// TestTwoRunsOnOneChainDeployTheirOwn asserts CDR-013. Two runs against one
-// ephemeral chain must each drive their own contract: sharing one would put
-// contention in neither profile, so both would measure a workload nobody
-// configured.
-func TestTwoRunsOnOneChainDeployTheirOwn(t *testing.T) {
+// TestTwoRunsWithDistinctKeysDeployTheirOwn asserts what the code actually
+// guarantees, which is narrower than CDR-013 as written.
+//
+// Isolation comes from the deployer key, not from anything this package does.
+// Two runs holding DIFFERENT keys deploy to different addresses, because a
+// creation address is derived from the sender and its nonce. Two runs holding
+// the SAME key produce byte-identical deployment transactions — same nonce, same
+// constant gas, same empty constructor args — and therefore one contract.
+//
+// That matters because funder.Deployer hands every pod in a release the same
+// funding root account. Sequential runs on one key still differ, because the
+// second reads a nonce the first advanced. CONCURRENT runs on one key do not:
+// both read pending nonce zero, and every other input to the deployment is a
+// constant, so they produce byte-identical transactions and one contract.
+//
+// No test here asserts that. Reproducing it needs a race, and a test that
+// asserts a bad property by winning a race is worse than the gap it documents.
+// The limitation is stated in the package doc instead.
+func TestTwoRunsWithDistinctKeysDeployTheirOwn(t *testing.T) {
 	chain := newMockChain(t, mockChainConfig{})
 
 	addresses := make([]common.Address, 0, 2)
 	for range 2 {
-		deployer := types.NewAccount(false)
 		cfg := oneContractConfig(chain, scenarios.StorageRW)
-		gen, err := generator.NewGenerator(t.Context(), newTestRng(1), cfg, deployer)
+		gen, err := generator.NewGenerator(t.Context(), newTestRng(1), cfg,
+			types.NewAccount(false))
 		require.NoError(t, err)
 
 		txs := generateN(t, newTestRng(1), gen, 3)
@@ -324,6 +338,101 @@ func TestTwoRunsOnOneChainDeployTheirOwn(t *testing.T) {
 	}
 
 	require.NotEqual(t, addresses[0], addresses[1],
-		"both runs drove the contract at %s, so each measured contention the "+
-			"other created", addresses[0])
+		"two runs with distinct keys drove the contract at %s", addresses[0])
+}
+
+// TestMismatchAfterAnEarlierDeployLeavesNothing asserts AS-3.3 for a profile of
+// more than one scenario, which is the case that exposes ordering.
+//
+// The first scenario has no entry and would deploy; the second has a stale one.
+// Resolution runs to completion before anything deploys, so the mismatch stops
+// the run with nothing on the chain. Interleaving the two would leave the first
+// contract deployed, paid for, and recorded nowhere — the litter this feature
+// exists to remove.
+func TestMismatchAfterAnEarlierDeployLeavesNothing(t *testing.T) {
+	chain := newMockChain(t, mockChainConfig{
+		code: map[common.Address][]byte{recordedAddress: nil},
+	})
+	path := filepath.Join(t.TempDir(), "chain.json")
+	require.NoError(t, registry.WriteChain(path, registry.Chain{
+		ChainID: testChainID, ChainName: testChainName, GenesisHash: testGenesisHash,
+		Contracts: []registry.Contract{{
+			Name: scenarios.StorageRW, Address: recordedAddress,
+			CodeHash: crypto.Keccak256Hash(recordedCode),
+		}},
+	}))
+
+	cfg := &config.LoadConfig{
+		ChainID: testChainID, GenesisHash: testGenesisHash,
+		Endpoints: []string{chain.url},
+		Accounts:  &config.AccountConfig{Accounts: 4},
+		Scenarios: []config.Scenario{
+			{Name: scenarios.ERC20, Weight: 1},
+			{Name: scenarios.StorageRW, Weight: 1},
+		},
+		ChainFiles: []string{path},
+	}
+
+	_, err := generator.NewGenerator(t.Context(), newTestRng(1), cfg,
+		types.NewAccount(false))
+	require.Error(t, err)
+	require.ErrorContains(t, err, "holds no code")
+	require.Zero(t, chain.txCount(),
+		"AS-3.3: the run deployed %d contract(s) before the mismatch stopped it, "+
+			"and recorded none of them", chain.txCount())
+}
+
+// TestMissingGenesisHashFailsRatherThanDeploying asserts the fail-closed rule for
+// the one path that used to fail open.
+//
+// Every valid chain file carries a genesis hash, so a run that names none
+// matches nothing. Deploying would look identical to a chain the registry does
+// not describe, and would repeat on every restart in silence.
+func TestMissingGenesisHashFailsRatherThanDeploying(t *testing.T) {
+	chain := newMockChain(t, mockChainConfig{
+		code: map[common.Address][]byte{recordedAddress: recordedCode},
+	})
+	cfg := oneContractConfig(chain, scenarios.StorageRW)
+	cfg.GenesisHash = ""
+	cfg.ChainFiles = []string{chainFileFor(t, scenarios.StorageRW, recordedAddress, recordedCode)}
+
+	_, err := generator.NewGenerator(t.Context(), newTestRng(1), cfg,
+		types.NewAccount(false))
+	require.Error(t, err, "a run with no genesisHash silently deployed over a recorded contract")
+	require.ErrorContains(t, err, "genesisHash")
+	require.Zero(t, chain.txCount())
+}
+
+// TestExplicitAddressIsVerified asserts CDR-004's escape hatch still checks that
+// something is there. A typo would otherwise produce a full run of green metrics
+// against an address that holds nothing.
+func TestExplicitAddressIsVerified(t *testing.T) {
+	chain := newMockChain(t, mockChainConfig{code: map[common.Address][]byte{}})
+	cfg := oneContractConfig(chain, scenarios.StorageRW)
+	cfg.Scenarios[0].ContractAddress = "0x000000000000000000000000000000000000dEaD"
+
+	_, err := generator.NewGenerator(t.Context(), newTestRng(1), cfg,
+		types.NewAccount(false))
+	require.Error(t, err, "the run bound an address holding no code and started")
+	require.ErrorContains(t, err, "holds no code")
+}
+
+// TestContractNameIsCaseInsensitive asserts the registry key matches how the
+// scenario factory resolves the same name. Every profile in this repo writes
+// CamelCase; the scenario constants are lowercase.
+func TestContractNameIsCaseInsensitive(t *testing.T) {
+	chain := newMockChain(t, mockChainConfig{
+		code: map[common.Address][]byte{recordedAddress: recordedCode},
+	})
+	cfg := oneContractConfig(chain, "StorageRW") // as a real profile writes it
+	cfg.ChainFiles = []string{chainFileFor(t, scenarios.StorageRW, recordedAddress, recordedCode)}
+
+	gen, err := generator.NewGenerator(t.Context(), newTestRng(1), cfg,
+		types.NewAccount(false))
+	require.NoError(t, err)
+	require.Zero(t, chain.txCount(),
+		"a CamelCase profile name missed a lowercase registry entry and redeployed")
+	for _, tx := range generateN(t, newTestRng(1), gen, 3) {
+		require.Equal(t, recordedAddress, *tx.EthTx.To())
+	}
 }

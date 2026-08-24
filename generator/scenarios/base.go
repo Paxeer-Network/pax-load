@@ -171,10 +171,6 @@ func dial(config *config.LoadConfig) (*ethclient.Client, error) {
 // Binder returns the hand-off that binds this scenario's contract and stores the
 // instance. The preparation step supplies its own backend and the address it
 // resolved, so this scenario opens no connection and keeps no address.
-//
-// It replaces AttachScenario, which dialed a client of its own and panicked when
-// either the dial or the bind failed. A startup failure now names the contract
-// that could not bind instead of unwinding the process.
 func (c *ContractScenarioBase[T]) Binder() ContractBinder {
 	return func(backend bind.ContractBackend, address common.Address) error {
 		contract, err := c.deployer.GetBindFunc()(address, backend)

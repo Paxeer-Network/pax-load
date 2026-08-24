@@ -153,10 +153,18 @@ func (c Chain) validate() error {
 	if c.GenesisHash == "" {
 		return errors.New("genesisHash is required")
 	}
+	seen := make(map[string]int, len(c.Contracts))
 	for i, contract := range c.Contracts {
 		if contract.Name == "" {
 			return fmt.Errorf("contracts[%d]: name is required", i)
 		}
+		if first, ok := seen[contract.Name]; ok {
+			return fmt.Errorf(
+				"contracts[%d] %s: already named at contracts[%d]. A lookup "+
+					"returns the first match, so the later entry is unreachable",
+				i, contract.Name, first)
+		}
+		seen[contract.Name] = i
 		if contract.Address == (common.Address{}) {
 			return fmt.Errorf("contracts[%d] %s: address is required",
 				i, contract.Name)
@@ -174,6 +182,22 @@ func (c Chain) validate() error {
 func (r *Registry) Chain(chainID int64, genesisHash string) (Chain, bool) {
 	chain, ok := r.chains[chainKey{chainID: chainID, genesisHash: genesisHash}]
 	return chain, ok
+}
+
+// HasChainID reports whether the registry holds any chain with this EVM chain
+// id, whatever its genesis hash.
+//
+// A caller uses it to tell two cases apart that a Chain miss collapses: the
+// registry describes this chain and the run named the wrong genesis hash, or the
+// registry does not describe this chain at all. The first is a misconfiguration
+// and the second is an ordinary deploy.
+func (r *Registry) HasChainID(chainID int64) bool {
+	for key := range r.chains {
+		if key.chainID == chainID {
+			return true
+		}
+	}
+	return false
 }
 
 // Sources reports which file supplied each chain, keyed by chain name, for the

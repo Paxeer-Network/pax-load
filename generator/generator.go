@@ -236,12 +236,8 @@ func NewGenerator(ctx context.Context, rng *mrand.Rand, cfg *config.LoadConfig, 
 	}
 
 	// Step 2: give every scenario the contract it drives
-	prepared, err := b.prepareAll(ctx, deployer)
-	if err != nil {
+	if _, err := b.prepareAll(ctx, deployer); err != nil {
 		return nil, fmt.Errorf("failed to prepare scenarios: %w", err)
-	}
-	if err := b.recordDeployments(ctx, prepared); err != nil {
-		return nil, fmt.Errorf("failed to record what was deployed: %w", err)
 	}
 
 	// Step 3: Create weighted scenarioGenerator

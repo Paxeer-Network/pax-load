@@ -8,6 +8,8 @@ import (
 	"io"
 	"math/big"
 	"time"
+
+	"github.com/ethereum/go-ethereum/common"
 )
 
 // LoadConfig stores the configuration for load-related settings.
@@ -247,6 +249,18 @@ func (s *Scenario) Validate() error {
 	}
 	if s.SizeDistribution == nil && len(s.SizeBuckets) != 0 {
 		return fmt.Errorf("scenario %q: sizeBuckets has %d entries but no sizeDistribution samples them", s.Name, len(s.SizeBuckets))
+	}
+	// Contract selection is the same class of hazard: two ways of naming a
+	// contract, set together, silently pick one. An operator who set forceDeploy
+	// expecting a fresh contract would get the configured address instead, and
+	// measure the wrong thing without being told.
+	if s.ContractAddress != "" && s.ForceDeploy {
+		return fmt.Errorf("scenario %q: contractAddress and forceDeploy are both set, "+
+			"but a run can only do one of bind that address and deploy a fresh contract", s.Name)
+	}
+	if s.ContractAddress != "" && !common.IsHexAddress(s.ContractAddress) {
+		return fmt.Errorf("scenario %q: contractAddress %q is not an address",
+			s.Name, s.ContractAddress)
 	}
 	return s.Operations.validate(s.Name, operationsFor(s.Name))
 }

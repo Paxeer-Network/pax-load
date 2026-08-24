@@ -475,3 +475,46 @@ func TestContractKeySeparatesTwoRunsOnOneChain(t *testing.T) {
 	require.Equal(t, second, bound(t, "storagerw-use2"))
 	require.Zero(t, chain.txCount(), "a keyed lookup deployed instead of binding")
 }
+
+// TestDuplicateScenarioNamesShareOneContract asserts that a profile naming one
+// scenario twice deploys once and binds both instances to it.
+//
+// The two paths must agree. Deploying per instance would give a fresh chain two
+// contracts and a covered chain one, from the same profile — so the same profile
+// would measure a different workload depending on which chain it ran against.
+// An operator who wants two contracts sets a distinct contractKey on each.
+func TestDuplicateScenarioNamesShareOneContract(t *testing.T) {
+	chain := newMockChain(t, mockChainConfig{})
+	recordPath := filepath.Join(t.TempDir(), "out.json")
+	cfg := &config.LoadConfig{
+		ChainID: testChainID, GenesisHash: testGenesisHash,
+		SeiChainID: testChainName,
+		Endpoints:  []string{chain.url},
+		Accounts:   &config.AccountConfig{Accounts: 4},
+		Scenarios: []config.Scenario{
+			{Name: scenarios.StorageRW, Weight: 1},
+			{Name: scenarios.StorageRW, Weight: 1},
+		},
+		ChainRecordPath: recordPath,
+	}
+
+	deployer := types.NewAccount(false)
+	gen, err := generator.NewGenerator(t.Context(), newTestRng(1), cfg, deployer)
+	require.NoError(t, err, "the run deployed and then failed to record")
+
+	require.Equal(t, 1, chain.txCount(),
+		"two instances of one scenario deployed %d contracts", chain.txCount())
+
+	deployedAt := crypto.CreateAddress(deployer.Address, 0)
+	for _, tx := range generateN(t, newTestRng(1), gen, 8) {
+		require.Equal(t, deployedAt, *tx.EthTx.To(),
+			"an instance bound something other than the one deployed contract")
+	}
+
+	// And the record it wrote is a file Load accepts, with one entry.
+	reloaded, err := registry.Load(recordPath)
+	require.NoError(t, err)
+	written, ok := reloaded.Chain(testChainID, testGenesisHash)
+	require.True(t, ok)
+	require.Len(t, written.Contracts, 1)
+}

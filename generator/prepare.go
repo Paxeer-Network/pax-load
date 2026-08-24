@@ -23,22 +23,23 @@ import (
 // would hold startup open with nothing logged.
 const resolveTimeout = 60 * time.Second
 
-// plan is what one scenario instance will bind, decided before anything deploys.
-type plan struct {
-	instance *scenarioInstance
-	// address is the address to bind, or zero when this instance must deploy.
+// binding is one contract the profile drives: the instances that share it, the
+// address they bind, and whether this run created it.
+//
+// Instances are grouped by contract name rather than listed one per scenario. A
+// profile may name one scenario twice, and both entries drive the same contract
+// unless each sets its own contractKey — so the run resolves once, deploys once,
+// and binds both. Deploying per instance instead would give a covered chain one
+// contract and a fresh chain two, from the same profile.
+type binding struct {
+	name      string
+	instances []*scenarioInstance
+	// address is the zero address until deployMissing fills it in. A contract
+	// nothing named has no address, and no chain holds code at the zero address,
+	// so the zero value is the signal to deploy.
 	address common.Address
-	// deploy is true when the registry named nothing and the run must create it.
-	deploy bool
-}
-
-// prepared reports what one scenario instance ended up bound to, so the caller
-// can record a fresh deployment.
-type prepared struct {
-	instance *scenarioInstance
-	address  common.Address
-	// deployed is true when this run created the contract, which is what makes
-	// it worth recording. A resolved address is already recorded.
+	// deployed is true when this run created the contract, which is what makes it
+	// worth recording. A resolved address is already recorded.
 	deployed bool
 }
 
@@ -55,7 +56,7 @@ type prepared struct {
 // code, and it binds. It is not the client that sends load: CreateTransactionOpts
 // sets auth.NoSend, so a bound contract hands the transaction back rather than
 // sending it, and the sender's own per-endpoint clients send.
-func (g *generatorBuilder) prepareAll(ctx context.Context, deployer types.Account) ([]prepared, error) {
+func (g *generatorBuilder) prepareAll(ctx context.Context, deployer types.Account) ([]*binding, error) {
 	if g.config.MockDeploy {
 		return nil, g.mockPrepareAll()
 	}
@@ -75,61 +76,77 @@ func (g *generatorBuilder) prepareAll(ctx context.Context, deployer types.Accoun
 	}
 	defer client.Close()
 
-	plans, err := g.planAllWithinBudget(ctx, reg, client)
+	bindings, err := g.planAllWithinBudget(ctx, reg, client)
 	if err != nil {
 		return nil, err
 	}
-
-	results, err := g.deployPlanned(ctx, plans, deployer)
-	if err != nil {
+	if err := g.deployMissing(ctx, bindings, deployer); err != nil {
 		return nil, err
 	}
-	if err := g.bindAll(client, results); err != nil {
+	if err := g.readyAll(); err != nil {
 		return nil, err
 	}
-	return results, g.recordDeployments(ctx, client, results)
+	if err := g.bindAll(client, bindings); err != nil {
+		return nil, err
+	}
+	return bindings, g.recordDeployments(ctx, client, bindings)
 }
 
 func (g *generatorBuilder) planAllWithinBudget(ctx context.Context,
 	reg *registry.Registry, client *ethclient.Client,
-) ([]plan, error) {
-	var plans []plan
+) ([]*binding, error) {
+	var bindings []*binding
 	err := loadutils.WithinBudget(ctx, resolveTimeout, "contract resolution",
 		func(ctx context.Context) error {
 			var err error
-			plans, err = g.planAll(ctx, reg, client)
+			bindings, err = g.planAll(ctx, reg, client)
 			return err
 		})
-	return plans, err
+	return bindings, err
 }
 
-// planAll deploys nothing and sends nothing, which is what makes AS-3.3 hold for
-// a profile of more than one scenario.
+// planAll groups the contract scenarios by the name their contract is recorded
+// under, then decides one address per group. It deploys nothing and sends
+// nothing, which is what makes AS-3.3 hold for a profile of more than one.
 func (g *generatorBuilder) planAll(ctx context.Context, reg *registry.Registry,
 	client *ethclient.Client,
-) ([]plan, error) {
-	plans := make([]plan, 0, len(g.instances))
+) ([]*binding, error) {
+	var bindings []*binding
+	byName := make(map[string]*binding)
+
 	for _, instance := range g.instances {
 		if instance.Scenario.Binder() == nil {
-			plans = append(plans, plan{instance: instance})
 			continue
 		}
-		p, err := g.planOne(ctx, reg, client, instance)
-		if err != nil {
-			return nil, fmt.Errorf("prepare %s: %w", instance.Name, err)
+		name := contractNameFor(instance)
+		if existing, ok := byName[name]; ok {
+			existing.instances = append(existing.instances, instance)
+			continue
 		}
-		plans = append(plans, p)
+		b := &binding{name: name, instances: []*scenarioInstance{instance}}
+		byName[name] = b
+		bindings = append(bindings, b)
 	}
-	return plans, nil
+
+	for _, b := range bindings {
+		if err := g.planOne(ctx, reg, client, b); err != nil {
+			return nil, fmt.Errorf("prepare %s: %w", b.name, err)
+		}
+	}
+	return bindings, nil
 }
 
-// planOne decides which address one contract scenario binds, in a fixed order of
+// planOne decides which address one contract binds, in a fixed order of
 // precedence: an explicit address from the profile, a forced deployment, a
 // registry entry, then a deployment because nothing named one.
+//
+// It reads the config of the group's first instance. Two instances sharing a
+// contract name share its address, so they must agree on how that address is
+// chosen; validate rejects the config where they do not.
 func (g *generatorBuilder) planOne(ctx context.Context, reg *registry.Registry,
-	client *ethclient.Client, instance *scenarioInstance,
-) (plan, error) {
-	cfg := instance.Config
+	client *ethclient.Client, b *binding,
+) error {
+	cfg := b.instances[0].Config
 
 	if cfg.ContractAddress != "" {
 		address := common.HexToAddress(cfg.ContractAddress)
@@ -138,27 +155,28 @@ func (g *generatorBuilder) planOne(ctx context.Context, reg *registry.Registry,
 		// against an address that holds nothing: the calls succeed at the EVM
 		// layer, do nothing, and sei-load reads inclusion rather than execution.
 		if err := registry.VerifyHasCode(ctx, client, address); err != nil {
-			return plan{}, fmt.Errorf("contractAddress %s: %w", address, err)
+			return fmt.Errorf("contractAddress %s: %w", address, err)
 		}
-		log.Printf("📌 %s: binding the configured address %s", instance.Name, address)
-		return plan{instance: instance, address: address}, nil
+		log.Printf("📌 %s: binding the configured address %s", b.name, address)
+		b.address = address
+		return nil
 	}
 
 	if cfg.ForceDeploy {
-		log.Printf("🔁 %s: forceDeploy is set, deploying rather than resolving", instance.Name)
-		return plan{instance: instance, deploy: true}, nil
+		log.Printf("🔁 %s: forceDeploy is set, deploying rather than resolving", b.name)
+		return nil
 	}
 
-	name := contractNameFor(instance)
 	address, mustDeploy, err := registry.Resolve(ctx, client, reg,
-		g.config.ChainID, g.config.GenesisHash, name)
+		g.config.ChainID, g.config.GenesisHash, b.name)
 	if err != nil {
-		return plan{}, err
+		return err
 	}
 	if !mustDeploy {
 		log.Printf("📖 %s: bound the recorded address %s, no deployment sent",
-			instance.Name, address)
-		return plan{instance: instance, address: address}, nil
+			b.name, address)
+		b.address = address
+		return nil
 	}
 
 	// A miss because the run named no genesis hash is a misconfiguration, not a
@@ -166,61 +184,66 @@ func (g *generatorBuilder) planOne(ctx context.Context, reg *registry.Registry,
 	// and would deploy on every restart in silence — the behaviour this feature
 	// exists to remove. Fail rather than degenerate.
 	if g.config.GenesisHash == "" && reg.HasChainID(g.config.ChainID) {
-		return plan{}, fmt.Errorf(
+		return fmt.Errorf(
 			"the registry describes chain %d but this run names no genesisHash, "+
-				"so it matches nothing and would deploy %s again on every restart. "+
+				"so it matches nothing and would deploy again on every restart. "+
 				"Set genesisHash in the profile, or set forceDeploy on this scenario",
-			g.config.ChainID, name)
+			g.config.ChainID)
 	}
-	log.Printf("🆕 %s: no registry entry for %s on chain %d (genesisHash %s), deploying",
-		instance.Name, name, g.config.ChainID, describeHash(g.config.GenesisHash))
-	return plan{instance: instance, deploy: true}, nil
+	log.Printf("🆕 %s: no registry entry on chain %d (genesisHash %s), deploying",
+		b.name, g.config.ChainID, describeHash(g.config.GenesisHash))
+	return nil
 }
 
-// deployPlanned creates every contract the plan says is missing. Every recorded
-// address has already verified by the time this runs.
+// deployMissing creates every contract the plan left without an address. Every
+// recorded address has already verified by the time this runs.
 //
 // It stays sequential: each deployment reads its nonce from the chain and is
 // mined before the next is sent, so one deployer key stays in one ordered nonce
 // stream. Deploying concurrently reintroduces the nonce collision the sequence
 // prevents.
-func (g *generatorBuilder) deployPlanned(ctx context.Context, plans []plan,
+func (g *generatorBuilder) deployMissing(ctx context.Context, bindings []*binding,
 	deployer types.Account,
-) ([]prepared, error) {
-	results := make([]prepared, 0, len(plans))
-	for _, p := range plans {
-		if !p.deploy {
-			results = append(results, prepared{instance: p.instance, address: p.address})
+) error {
+	for _, b := range bindings {
+		if b.address != (common.Address{}) {
 			continue
 		}
 		if deployer.PrivKey == nil {
-			return nil, errors.New(
+			return errors.New(
 				"deployer has no private key (a live deployment must be signed)")
 		}
-		log.Printf("Deploying scenario %s", p.instance.Name)
-		address, err := p.instance.Scenario.Deploy(ctx, g.config, deployer)
+		log.Printf("Deploying %s", b.name)
+		address, err := b.instances[0].Scenario.Deploy(ctx, g.config, deployer)
 		if err != nil {
-			return nil, fmt.Errorf("prepare %s: %w", p.instance.Name, err)
+			return fmt.Errorf("prepare %s: %w", b.name, err)
 		}
-		log.Printf("🚀 Deployed %s at address: %s", p.instance.Name, address)
-		results = append(results, prepared{
-			instance: p.instance, address: address, deployed: true,
-		})
+		log.Printf("🚀 Deployed %s at address: %s", b.name, address)
+		b.address = address
+		b.deployed = true
 	}
-	return results, nil
+	return nil
 }
 
-func (g *generatorBuilder) bindAll(client *ethclient.Client, results []prepared) error {
-	for _, result := range results {
-		if err := result.instance.Scenario.Ready(g.config); err != nil {
+// readyAll marks every scenario able to generate, including the ones that drive
+// no contract.
+func (g *generatorBuilder) readyAll() error {
+	for _, instance := range g.instances {
+		if err := instance.Scenario.Ready(g.config); err != nil {
 			return err
 		}
-		binder := result.instance.Scenario.Binder()
-		if binder == nil {
-			continue
-		}
-		if err := binder(client, result.address); err != nil {
-			return fmt.Errorf("prepare %s: %w", result.instance.Name, err)
+	}
+	return nil
+}
+
+// bindAll hands every instance its bound contract, using the one client the step
+// already holds.
+func (g *generatorBuilder) bindAll(client *ethclient.Client, bindings []*binding) error {
+	for _, b := range bindings {
+		for _, instance := range b.instances {
+			if err := instance.Scenario.Binder()(client, b.address); err != nil {
+				return fmt.Errorf("prepare %s: %w", instance.Name, err)
+			}
 		}
 	}
 	return nil
@@ -287,7 +310,7 @@ func (g *generatorBuilder) mockPrepareAll() error {
 // In a pod the only writable path is /dev/stdout: both deployed shapes mount
 // their volumes read-only and set readOnlyRootFilesystem.
 func (g *generatorBuilder) recordDeployments(ctx context.Context,
-	client *ethclient.Client, results []prepared,
+	client *ethclient.Client, bindings []*binding,
 ) error {
 	if g.config.ChainRecordPath == "" {
 		return nil
@@ -304,12 +327,11 @@ func (g *generatorBuilder) recordDeployments(ctx context.Context,
 
 	err := loadutils.WithinBudget(ctx, resolveTimeout, "recording deployments",
 		func(ctx context.Context) error {
-			for _, result := range results {
-				if !result.deployed {
+			for _, b := range bindings {
+				if !b.deployed {
 					continue
 				}
-				contract, err := registry.Record(ctx, client,
-					contractNameFor(result.instance), result.address)
+				contract, err := registry.Record(ctx, client, b.name, b.address)
 				if err != nil {
 					return err
 				}

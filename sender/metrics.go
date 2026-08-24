@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	meter = otel.Meter("seiload/sender")
+	meter = otel.Meter("paxload/sender")
 
 	meteredChainWorkers = &chainWorkerObserver{
 		workers: make(map[chainWorkerID]*Worker),
@@ -42,7 +42,7 @@ var (
 					observer.Observe(int64(worker.GetChannelLength()), metric.WithAttributes(
 						attribute.String("endpoint", worker.GetEndpoint()),
 						attribute.Int("worker_id", worker.id),
-						attribute.String("chain_id", worker.seiChainID),
+						attribute.String("chain_id", worker.paxChainID),
 					))
 				}
 				return nil
@@ -64,7 +64,7 @@ func meterWorkerQueueLength(worker *Worker) {
 	defer meteredChainWorkers.lock.Unlock()
 	id := chainWorkerID{
 		workerID: worker.id,
-		chainID:  worker.seiChainID,
+		chainID:  worker.paxChainID,
 	}
 	if _, exists := meteredChainWorkers.workers[id]; !exists {
 		meteredChainWorkers.workers[id] = worker

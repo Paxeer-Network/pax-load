@@ -17,16 +17,16 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"golang.org/x/time/rate"
 
-	"github.com/sei-protocol/sei-load/stats"
-	"github.com/sei-protocol/sei-load/types"
-	"github.com/sei-protocol/sei-load/utils"
-	"github.com/sei-protocol/sei-load/utils/service"
+	"github.com/paxeer-network/pax-load/stats"
+	"github.com/paxeer-network/pax-load/types"
+	"github.com/paxeer-network/pax-load/utils"
+	"github.com/paxeer-network/pax-load/utils/service"
 )
 
 // Worker handles sending transactions to a specific endpoint
 type Worker struct {
 	id            int
-	seiChainID    string
+	paxChainID    string
 	endpoint      string
 	txChan        chan *types.LoadTx
 	sentTxs       chan *types.LoadTx
@@ -58,10 +58,10 @@ func newHttpClient() *http.Client {
 }
 
 // NewWorker creates a new worker for a specific endpoint
-func NewWorker(id int, seiChainID string, endpoint string, bufferSize int, workers int, limiter *rate.Limiter) *Worker {
+func NewWorker(id int, paxChainID string, endpoint string, bufferSize int, workers int, limiter *rate.Limiter) *Worker {
 	w := &Worker{
 		id:            id,
-		seiChainID:    seiChainID,
+		paxChainID:    paxChainID,
 		endpoint:      endpoint,
 		txChan:        make(chan *types.LoadTx, bufferSize),
 		sentTxs:       make(chan *types.LoadTx, bufferSize),
@@ -140,7 +140,7 @@ func (w *Worker) waitForReceipt(ctx context.Context, eth *ethclient.Client, tx *
 				attribute.String("scenario", tx.Scenario.Name),
 				attribute.String("endpoint", w.endpoint),
 				attribute.Int("worker_id", w.id),
-				attribute.String("chain_id", w.seiChainID),
+				attribute.String("chain_id", w.paxChainID),
 				statusAttrFromError(_err)),
 		)
 	}(time.Now())
@@ -206,7 +206,7 @@ func (w *Worker) sendTransaction(ctx context.Context, client *http.Client, tx *t
 				attribute.String("scenario", tx.Scenario.Name),
 				attribute.String("endpoint", w.endpoint),
 				attribute.Int("worker_id", w.id),
-				attribute.String("chain_id", w.seiChainID),
+				attribute.String("chain_id", w.paxChainID),
 				statusAttrFromError(_err)),
 		)
 	}(time.Now())

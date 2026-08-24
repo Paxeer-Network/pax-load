@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sei-protocol/sei-load/config"
+	"github.com/paxeer-network/pax-load/config"
 )
 
 // TestProfilesAlignment validates that all JSON profile files in the profiles directory

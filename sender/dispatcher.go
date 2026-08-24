@@ -6,9 +6,9 @@ import (
 	"log"
 	"sync"
 
-	"github.com/sei-protocol/sei-load/generator"
-	"github.com/sei-protocol/sei-load/stats"
-	"github.com/sei-protocol/sei-load/utils"
+	"github.com/paxeer-network/pax-load/generator"
+	"github.com/paxeer-network/pax-load/stats"
+	"github.com/paxeer-network/pax-load/utils"
 )
 
 // Dispatcher continuously generates transactions and dispatches them to the sender

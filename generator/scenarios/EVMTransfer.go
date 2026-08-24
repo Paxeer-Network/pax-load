@@ -7,8 +7,8 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	ethtypes "github.com/ethereum/go-ethereum/core/types"
 
-	"github.com/sei-protocol/sei-load/config"
-	types2 "github.com/sei-protocol/sei-load/types"
+	"github.com/paxeer-network/pax-load/config"
+	types2 "github.com/paxeer-network/pax-load/types"
 )
 
 const EVMTransfer = "evmtransfer"

@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/sei-protocol/sei-load/utils"
+	"github.com/paxeer-network/pax-load/utils"
 )
 
 // FinalStats represents the complete final statistics that can be marshaled to JSON

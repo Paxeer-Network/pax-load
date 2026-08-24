@@ -3,8 +3,8 @@ package generator
 import (
 	"sync"
 
-	"github.com/sei-protocol/sei-load/generator/scenarios"
-	"github.com/sei-protocol/sei-load/types"
+	"github.com/paxeer-network/pax-load/generator/scenarios"
+	"github.com/paxeer-network/pax-load/types"
 )
 
 type scenarioGenerator struct {

@@ -7,10 +7,10 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"github.com/sei-protocol/sei-load/config"
-	"github.com/sei-protocol/sei-load/stats"
-	"github.com/sei-protocol/sei-load/types"
-	"github.com/sei-protocol/sei-load/utils/service"
+	"github.com/paxeer-network/pax-load/config"
+	"github.com/paxeer-network/pax-load/stats"
+	"github.com/paxeer-network/pax-load/types"
+	"github.com/paxeer-network/pax-load/utils/service"
 )
 
 // ShardedSender implements TxSender with multiple workers, one per endpoint
@@ -34,7 +34,7 @@ func NewShardedSender(cfg *config.LoadConfig, bufferSize int, workers int, limit
 
 	workerList := make([]*Worker, len(cfg.Endpoints))
 	for i, endpoint := range cfg.Endpoints {
-		workerList[i] = NewWorker(i, cfg.SeiChainID, endpoint, bufferSize, workers, limiter)
+		workerList[i] = NewWorker(i, cfg.PaxChainID, endpoint, bufferSize, workers, limiter)
 	}
 
 	return &ShardedSender{

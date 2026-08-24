@@ -2,7 +2,7 @@ package sender
 
 import (
 	"context"
-	"github.com/sei-protocol/sei-load/types"
+	"github.com/paxeer-network/pax-load/types"
 )
 
 type TxSender interface {

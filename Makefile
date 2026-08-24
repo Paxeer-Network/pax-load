@@ -1,5 +1,5 @@
 # Loadtest_v2 Makefile
-# Generates Go bindings for smart contracts and builds the seiload CLI
+# Generates Go bindings for smart contracts and builds the paxload CLI
 
 # Directories
 CONTRACTS_DIR := generator/contracts
@@ -8,7 +8,7 @@ BINDINGS_DIR := generator/bindings
 BUILD_DIR := build
 
 # Binary configuration
-BINARY_NAME := seiload
+BINARY_NAME := paxload
 INSTALL_PATH := $(GOPATH)/bin
 ifeq ($(GOPATH),)
 	INSTALL_PATH := $(HOME)/go/bin
@@ -35,15 +35,15 @@ SCENARIO_TEMPLATE_FILES := $(addprefix $(SCENARIOS_DIR)/, $(addsuffix .go, $(CON
 # Default target
 help:
 	@echo "Available targets:"
-	@echo "  build        - Build the seiload CLI (alias for build-cli)"
+	@echo "  build        - Build the paxload CLI (alias for build-cli)"
 	@echo "  test         - Run tests with coverage"
 	@echo "  lint         - Run linting and static analysis"
 	@echo "  setup-node   - Install nvm, Node.js 20, and solc"
 	@echo "  generate     - Generate Go bindings and scenario templates for all contracts"
 	@echo "  clean        - Remove generated files"
 	@echo "  help         - Show this help message"
-	@echo "  build-cli    - Build the seiload CLI"
-	@echo "  install      - Install the seiload CLI"
+	@echo "  build-cli    - Build the paxload CLI"
+	@echo "  install      - Install the paxload CLI"
 
 # Setup Node.js environment with nvm
 setup-node:
@@ -122,7 +122,7 @@ install-tools: setup-node
 	@go install github.com/ethereum/go-ethereum/cmd/abigen@latest
 	@echo "✅ Tools installation complete"
 
-# Build the seiload CLI binary
+# Build the paxload CLI binary
 build-cli: | $(BUILD_DIR)
 	@echo "🔨 Building CLI"
 	@go mod tidy
@@ -130,13 +130,13 @@ build-cli: | $(BUILD_DIR)
 	@go build -o $(BUILD_DIR)/$(BINARY_NAME) .
 	@echo "✅ Built CLI: $(BUILD_DIR)/$(BINARY_NAME)"
 
-# Install the seiload CLI
+# Install the paxload CLI
 install: build-cli
 	@echo "📦 Installing CLI ..."
 	@cp $(BUILD_DIR)/$(BINARY_NAME) $(INSTALL_PATH)/$(BINARY_NAME)
 	@echo "✅ Installed CLI: $(BINARY_NAME)"
 
-# Build the seiload CLI binary (alias for build-cli)
+# Build the paxload CLI binary (alias for build-cli)
 build: build-cli
 
 # Run tests with coverage

@@ -14,10 +14,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/sei-protocol/sei-load/config"
-	"github.com/sei-protocol/sei-load/generator"
-	"github.com/sei-protocol/sei-load/generator/scenarios"
-	"github.com/sei-protocol/sei-load/types"
+	"github.com/paxeer-network/pax-load/config"
+	"github.com/paxeer-network/pax-load/generator"
+	"github.com/paxeer-network/pax-load/generator/scenarios"
+	"github.com/paxeer-network/pax-load/types"
 )
 
 // JSONRPCRequest represents a captured JSON-RPC request

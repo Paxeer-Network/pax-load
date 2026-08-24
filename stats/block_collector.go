@@ -9,8 +9,8 @@ import (
 
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/ethclient"
-	"github.com/sei-protocol/sei-load/utils"
-	"github.com/sei-protocol/sei-load/utils/service"
+	"github.com/paxeer-network/pax-load/utils"
+	"github.com/paxeer-network/pax-load/utils/service"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 )
@@ -30,7 +30,7 @@ type blockCollectorStats struct {
 
 // BlockCollector subscribes to new blocks and tracks block metrics
 type BlockCollector struct {
-	seiChainID string
+	paxChainID string
 	stats      utils.Mutex[*blockCollectorStats]
 }
 
@@ -42,9 +42,9 @@ type BlockStatsProvider interface {
 }
 
 // NewBlockCollector creates a new block data collector
-func NewBlockCollector(seiChainID string) *BlockCollector {
+func NewBlockCollector(paxChainID string) *BlockCollector {
 	return &BlockCollector{
-		seiChainID: seiChainID,
+		paxChainID: paxChainID,
 		stats: utils.NewMutex(&blockCollectorStats{
 			allBlockTimes:    make([]time.Duration, 0),
 			allGasUsed:       make([]uint64, 0),
@@ -94,10 +94,10 @@ func (bc *BlockCollector) processNewBlock(header *types.Header) {
 		now := time.Now()
 		blockNum := header.Number.Uint64()
 		gasUsed := header.GasUsed
-		metrics.gasUsed.Record(context.Background(), int64(gasUsed), metric.WithAttributes(attribute.String("chain_id", bc.seiChainID)))
+		metrics.gasUsed.Record(context.Background(), int64(gasUsed), metric.WithAttributes(attribute.String("chain_id", bc.paxChainID)))
 		// Update max block number
 		if blockNum > stats.maxBlockNum {
-			metrics.blockNumber.Record(context.Background(), int64(blockNum), metric.WithAttributes(attribute.String("chain_id", bc.seiChainID)))
+			metrics.blockNumber.Record(context.Background(), int64(blockNum), metric.WithAttributes(attribute.String("chain_id", bc.paxChainID)))
 			stats.maxBlockNum = blockNum
 		}
 
@@ -108,7 +108,7 @@ func (bc *BlockCollector) processNewBlock(header *types.Header) {
 		// Calculate time between blocks
 		if !stats.lastBlockTime.IsZero() {
 			timeBetween := now.Sub(stats.lastBlockTime)
-			metrics.blockTime.Record(context.Background(), timeBetween.Seconds(), metric.WithAttributes(attribute.String("chain_id", bc.seiChainID)))
+			metrics.blockTime.Record(context.Background(), timeBetween.Seconds(), metric.WithAttributes(attribute.String("chain_id", bc.paxChainID)))
 			stats.allBlockTimes = append(stats.allBlockTimes, timeBetween)
 			stats.windowBlockTimes = append(stats.windowBlockTimes, timeBetween)
 		}

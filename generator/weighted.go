@@ -5,7 +5,7 @@ import (
 	"math/rand"
 	"sync"
 
-	"github.com/sei-protocol/sei-load/types"
+	"github.com/paxeer-network/pax-load/types"
 )
 
 // WeightedCfg is a configuration for a weighted scenarioGenerator.

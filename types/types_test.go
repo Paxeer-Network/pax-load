@@ -260,7 +260,7 @@ func TestCreateTxFromEthTx(t *testing.T) {
 
 	// Create a test transaction using DynamicFeeTx (EIP-1559)
 	tx := types.NewTx(&types.DynamicFeeTx{
-		ChainID:   big.NewInt(713714), // Sei testnet chain ID
+		ChainID:   big.NewInt(713714), // Pax testnet chain ID
 		Nonce:     scenario.Sender.Nonce,
 		GasTipCap: big.NewInt(2000000000),  // 2 Gwei tip
 		GasFeeCap: big.NewInt(20000000000), // 20 Gwei max fee
@@ -321,7 +321,7 @@ func TestLoadTxShardID(t *testing.T) {
 				scenario.Sender.Nonce = uint64(i)
 				// Create a simple transaction
 				tx := types.NewTx(&types.DynamicFeeTx{
-					ChainID:   big.NewInt(713714), // Sei testnet chain ID
+					ChainID:   big.NewInt(713714), // Pax testnet chain ID
 					Nonce:     scenario.Sender.Nonce,
 					GasTipCap: big.NewInt(2000000000),  // 2 Gwei tip
 					GasFeeCap: big.NewInt(20000000000), // 20 Gwei max fee
@@ -379,7 +379,7 @@ func TestLoadTxShardIDConsistency(t *testing.T) {
 	}
 
 	tx := types.NewTx(&types.DynamicFeeTx{
-		ChainID:   big.NewInt(713714), // Sei testnet chain ID
+		ChainID:   big.NewInt(713714), // Pax testnet chain ID
 		Nonce:     scenario.Sender.Nonce,
 		GasTipCap: big.NewInt(2000000000),  // 2 Gwei tip
 		GasFeeCap: big.NewInt(20000000000), // 20 Gwei max fee
@@ -482,7 +482,7 @@ func BenchmarkCreateTxFromEthTx(b *testing.B) {
 	}
 
 	tx := types.NewTx(&types.DynamicFeeTx{
-		ChainID:   big.NewInt(713714), // Sei testnet chain ID
+		ChainID:   big.NewInt(713714), // Pax testnet chain ID
 		Nonce:     scenario.Sender.Nonce,
 		GasTipCap: big.NewInt(2000000000),  // 2 Gwei tip
 		GasFeeCap: big.NewInt(20000000000), // 20 Gwei max fee

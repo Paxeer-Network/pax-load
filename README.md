@@ -1,7 +1,7 @@
-# sei-load
-[![Tests](https://github.com/sei-protocol/sei-load/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/sei-protocol/sei-load/actions/workflows/build-and-test.yml)
+# pax-load
+[![Tests](https://github.com/paxeer-network/pax-load/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/paxeer-network/pax-load/actions/workflows/build-and-test.yml)
 
-A load testing tool for Sei Chain that generates transactions and measures performance.
+A load testing tool for Pax Chain that generates transactions and measures performance.
 
 ## Quick Start
 
@@ -42,7 +42,7 @@ Edit `my-config.json`:
 ### 3. Run
 
 ```bash
-./seiload --config my-config.json
+./paxload --config my-config.json
 ```
 
 ## Command Line Options
@@ -65,27 +65,27 @@ Edit `my-config.json`:
 
 ### Basic Load Test
 ```bash
-./seiload --config my-config.json --workers 5 --tps 100
+./paxload --config my-config.json --workers 5 --tps 100
 ```
 
 ### High Throughput Test
 ```bash
-./seiload --config my-config.json --workers 20 --buffer-size 2000
+./paxload --config my-config.json --workers 20 --buffer-size 2000
 ```
 
 ### Debug Mode
 ```bash
-./seiload --config my-config.json --debug --dry-run
+./paxload --config my-config.json --debug --dry-run
 ```
 
 ### With Receipt Tracking
 ```bash
-./seiload --config my-config.json --track-receipts --track-blocks
+./paxload --config my-config.json --track-receipts --track-blocks
 ```
 
 ### User Latency Monitoring
 ```bash
-./seiload --config my-config.json --track-user-latency --stats-interval 5s
+./paxload --config my-config.json --track-user-latency --stats-interval 5s
 ```
 
 ## Configuration

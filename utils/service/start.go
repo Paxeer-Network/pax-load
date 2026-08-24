@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/sei-protocol/sei-load/utils"
+	"github.com/paxeer-network/pax-load/utils"
 )
 
 // Scope of concurrenct tasks.

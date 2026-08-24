@@ -8,9 +8,9 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 
-	"github.com/sei-protocol/sei-load/config"
-	"github.com/sei-protocol/sei-load/generator/scenarios"
-	"github.com/sei-protocol/sei-load/types"
+	"github.com/paxeer-network/pax-load/config"
+	"github.com/paxeer-network/pax-load/generator/scenarios"
+	"github.com/paxeer-network/pax-load/types"
 )
 
 // Generator interface defines the contract for transaction generators

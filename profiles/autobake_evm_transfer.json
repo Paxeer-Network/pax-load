@@ -1,8 +1,8 @@
 {
     "chainId": 713714,
-    "seiChainId": "sei-autobake",
+    "paxChainId": "pax-autobake",
     "endpoints": [
-      "https://evm-rpc.sei-autobake.seinetwork.io"
+      "https://evm-rpc.pax-autobake.paxnetwork.io"
     ],
     "accounts": {
       "count": 5000,

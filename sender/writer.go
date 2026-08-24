@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/sei-protocol/sei-load/types"
+	"github.com/paxeer-network/pax-load/types"
 )
 
 // implements `Send`

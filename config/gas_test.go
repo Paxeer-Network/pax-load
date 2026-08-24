@@ -3,7 +3,7 @@ package config_test
 import (
 	"testing"
 
-	"github.com/sei-protocol/sei-load/config"
+	"github.com/paxeer-network/pax-load/config"
 	"github.com/stretchr/testify/require"
 )
 

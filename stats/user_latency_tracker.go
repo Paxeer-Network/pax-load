@@ -9,7 +9,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/ethclient"
 
-	"github.com/sei-protocol/sei-load/utils"
+	"github.com/paxeer-network/pax-load/utils"
 )
 
 // UserLatencyTracker tracks user latency by analyzing block transactions

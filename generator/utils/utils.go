@@ -8,8 +8,8 @@ import (
 	ethtypes "github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/ethclient"
 
-	"github.com/sei-protocol/sei-load/config"
-	loadtypes "github.com/sei-protocol/sei-load/types"
+	"github.com/paxeer-network/pax-load/config"
+	loadtypes "github.com/paxeer-network/pax-load/types"
 )
 
 type DeployFunc[T any] func(

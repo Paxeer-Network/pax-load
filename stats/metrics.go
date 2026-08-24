@@ -6,7 +6,7 @@ import (
 )
 
 var (
-	meter = otel.Meter("seiload/stats")
+	meter = otel.Meter("paxload/stats")
 
 	metrics = struct {
 		gasUsed     metric.Int64Histogram

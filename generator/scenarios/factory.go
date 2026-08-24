@@ -3,7 +3,7 @@ package scenarios
 import (
 	"strings"
 
-	"github.com/sei-protocol/sei-load/config"
+	"github.com/paxeer-network/pax-load/config"
 )
 
 // ScenarioFactory is a function type that creates a new scenario instance

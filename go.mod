@@ -1,4 +1,4 @@
-module github.com/sei-protocol/sei-load
+module github.com/paxeer-network/pax-load
 
 go 1.24.5
 

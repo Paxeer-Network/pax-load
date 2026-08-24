@@ -7,8 +7,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/sei-protocol/sei-load/stats"
-	"github.com/sei-protocol/sei-load/utils/service"
+	"github.com/paxeer-network/pax-load/stats"
+	"github.com/paxeer-network/pax-load/utils/service"
 	"golang.org/x/time/rate"
 )
 

@@ -3,9 +3,9 @@ package generator
 import (
 	"sync"
 
-	"github.com/sei-protocol/sei-load/config"
-	"github.com/sei-protocol/sei-load/generator/scenarios"
-	"github.com/sei-protocol/sei-load/types"
+	"github.com/paxeer-network/pax-load/config"
+	"github.com/paxeer-network/pax-load/generator/scenarios"
+	"github.com/paxeer-network/pax-load/types"
 )
 
 // PrewarmGenerator generates self-transfer transactions to prewarm account nonces

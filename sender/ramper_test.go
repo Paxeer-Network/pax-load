@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sei-protocol/sei-load/stats"
+	"github.com/paxeer-network/pax-load/stats"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/time/rate"
 )

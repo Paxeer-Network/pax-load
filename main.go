@@ -20,12 +20,12 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric"
 	"golang.org/x/time/rate"
 
-	"github.com/sei-protocol/sei-load/config"
-	"github.com/sei-protocol/sei-load/generator"
-	"github.com/sei-protocol/sei-load/sender"
-	"github.com/sei-protocol/sei-load/stats"
-	"github.com/sei-protocol/sei-load/utils"
-	"github.com/sei-protocol/sei-load/utils/service"
+	"github.com/paxeer-network/pax-load/config"
+	"github.com/paxeer-network/pax-load/generator"
+	"github.com/paxeer-network/pax-load/sender"
+	"github.com/paxeer-network/pax-load/stats"
+	"github.com/paxeer-network/pax-load/utils"
+	"github.com/paxeer-network/pax-load/utils/service"
 )
 
 var (
@@ -33,9 +33,9 @@ var (
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "seiload",
-	Short: "Sei Chain Load Test v2",
-	Long: `A load test generator for Sei Chain.
+	Use:   "paxload",
+	Short: "Pax Chain Load Test v2",
+	Long: `A load test generator for Pax Chain.
 
 Supports both contract and non-contract scenarios with factory
 and weighted scenario selection mechanisms. Features sharded sending
@@ -112,7 +112,7 @@ func runLoadTest(ctx context.Context, cmd *cobra.Command, args []string) error {
 		cfg.Endpoints = cfg.Endpoints[:nodes]
 	}
 
-	log.Printf("🚀 Starting Sei Chain Load Test v2")
+	log.Printf("🚀 Starting Pax Chain Load Test v2")
 	log.Printf("📁 Config file: %s", configFile)
 	log.Printf("🎯 Endpoints: %d", len(cfg.Endpoints))
 	log.Printf("👥 Workers per endpoint: %d", settings.Workers)
@@ -176,7 +176,7 @@ func runLoadTest(ctx context.Context, cmd *cobra.Command, args []string) error {
 		// Create and start block collector if endpoints are available
 		var blockCollector *stats.BlockCollector
 		if len(cfg.Endpoints) > 0 && settings.TrackBlocks {
-			blockCollector = stats.NewBlockCollector(cfg.SeiChainID)
+			blockCollector = stats.NewBlockCollector(cfg.PaxChainID)
 			collector.SetBlockCollector(blockCollector)
 			s.SpawnBgNamed("block collector", func() error {
 				return blockCollector.Run(ctx, cfg.Endpoints[0])
@@ -184,7 +184,7 @@ func runLoadTest(ctx context.Context, cmd *cobra.Command, args []string) error {
 		}
 
 		if settings.RampUp {
-			ramperBlockCollector := stats.NewBlockCollector(cfg.SeiChainID)
+			ramperBlockCollector := stats.NewBlockCollector(cfg.PaxChainID)
 			s.SpawnBgNamed("ramper block collector", func() error {
 				return ramperBlockCollector.Run(ctx, cfg.Endpoints[0])
 			})
@@ -320,7 +320,7 @@ func runLoadTest(ctx context.Context, cmd *cobra.Command, args []string) error {
 }
 
 func exportPrometheusMetrics(ctx context.Context, listenAddr string) error {
-	metricsExporter, err := prometheus.New(prometheus.WithNamespace("seiload"))
+	metricsExporter, err := prometheus.New(prometheus.WithNamespace("paxload"))
 	if err != nil {
 		return fmt.Errorf("failed to create Prometheus exporter: %w", err)
 	}

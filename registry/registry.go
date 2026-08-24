@@ -101,7 +101,6 @@ func Load(paths ...string) (*Registry, error) {
 	return r, nil
 }
 
-// addEmbedded reads every chain file compiled into the binary.
 func (r *Registry) addEmbedded() error {
 	entries, err := fs.ReadDir(embeddedChains, "chains")
 	if err != nil {
@@ -123,8 +122,7 @@ func (r *Registry) addEmbedded() error {
 	return nil
 }
 
-// add parses one chain file and records it under its identity, noting which
-// source supplied it. A later source replaces an earlier one.
+// add records a chain under its identity. A later source replaces an earlier one.
 func (r *Registry) add(data []byte, source string) error {
 	var chain Chain
 	if err := decodeStrict(data, &chain); err != nil {
@@ -140,9 +138,9 @@ func (r *Registry) add(data []byte, source string) error {
 	return nil
 }
 
-// validate rejects a chain file missing a field the format requires. A file
-// missing its identity would match nothing, and a contract missing its address
-// would resolve to the zero address, which holds no code on any chain.
+// validate rejects a file that would resolve to the wrong thing. A missing
+// identity matches nothing; a missing address resolves to the zero address,
+// which holds no code on any chain.
 func (c Chain) validate() error {
 	if c.ChainID == 0 {
 		return errors.New("chainId is required")
@@ -210,11 +208,8 @@ func (r *Registry) Sources() map[string]string {
 	return sources
 }
 
-// decodeStrict unmarshals JSON into v. It rejects a key that maps to no field,
-// and data after the value, which json.Unmarshal also rejects.
-//
-// This mirrors config.decodeStrict deliberately. A chain file that silently
-// ignores a misspelled key would resolve a contract nobody configured.
+// decodeStrict mirrors config.decodeStrict. A chain file that silently ignored a
+// misspelled key would resolve a contract nobody configured.
 func decodeStrict(data []byte, v any) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()

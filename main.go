@@ -137,6 +137,11 @@ func runLoadTest(ctx context.Context, cmd *cobra.Command) error {
 	if recordPath, err := cmd.Flags().GetString("chain-record-path"); err == nil && recordPath != "" {
 		cfg.ChainRecordPath = recordPath
 	}
+	// Runs here rather than in loadConfig, because the flags above set the
+	// fields it reads.
+	if err := cfg.ValidateRecording(); err != nil {
+		return err
+	}
 
 	log.Printf("🚀 Starting Sei Chain Load Test v2")
 	log.Printf("📁 Config file: %s", configFile)

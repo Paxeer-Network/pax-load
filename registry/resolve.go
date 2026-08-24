@@ -51,7 +51,9 @@ func (e *MismatchError) Error() string {
 }
 
 // Verify checks that the code at the recorded address hashes to the recorded
-// hash. It returns a *MismatchError when it does not, and it never deploys.
+// hash. It returns a *MismatchError when the code differs, a plain error when the
+// chain names no such contract or the read fails, and nil otherwise. It never
+// deploys.
 //
 // A run calls this before it sends any transaction. A call to an address holding
 // no code succeeds at the EVM layer and does nothing, and a call to an address
@@ -82,10 +84,9 @@ func Verify(ctx context.Context, code CodeReader, chain Chain, name string) erro
 	}
 }
 
-// codeHashAt reads the runtime code at addr and hashes it the way the EVM
-// defines an account's code hash. An address holding no code hashes to the zero
-// hash rather than to Keccak-256 of the empty string, so a caller can tell
-// "absent" from "present but different" by comparing against the zero value.
+// codeHashAt returns the zero hash for an address holding no code, rather than
+// Keccak-256 of the empty string. That is what lets a caller tell "absent" from
+// "present but different" by comparing against the zero value.
 func codeHashAt(ctx context.Context, code CodeReader, addr common.Address) (common.Hash, error) {
 	runtime, err := code.CodeAt(ctx, addr, nil)
 	if err != nil {
@@ -97,14 +98,10 @@ func codeHashAt(ctx context.Context, code CodeReader, addr common.Address) (comm
 	return crypto.Keccak256Hash(runtime), nil
 }
 
-// VerifyHasCode reports whether an address holds any contract code. It is the
-// check for an address the registry does not describe, where there is no
-// recorded hash to compare against.
-//
-// A call to an address holding no code succeeds at the EVM layer and does
-// nothing, and a load generator that reads inclusion rather than execution
-// cannot see that. This is the difference between an address nobody verified and
-// a run that measures nothing.
+// VerifyHasCode is the check for an address the registry does not describe, so
+// there is no recorded hash to compare against. Without it a typo produces a full
+// run of green metrics: the calls succeed at the EVM layer and do nothing, and
+// sei-load reads inclusion rather than execution.
 func VerifyHasCode(ctx context.Context, code CodeReader, addr common.Address) error {
 	hash, err := codeHashAt(ctx, code, addr)
 	if err != nil {
@@ -180,15 +177,13 @@ const (
 var errWriteToEmbedded = errors.New(
 	"refusing to write inside the compiled-in " + embeddedDirName + " directory")
 
-// checkWritePath refuses a path that names a file inside the compiled-in chains
-// directory. That refusal is what makes the read-only rule enforceable rather
-// than a convention: a run pointed at the committed registry still cannot edit
-// it.
+// checkWritePath refuses a path whose directory is "chains" or
+// "registry/chains", which are the two a run can realistically be given from
+// inside the repo.
 //
-// The binary does not know where its own source tree is, so this matches the two
-// paths a run can realistically be given from inside the repo: "registry/chains"
-// and a bare "chains". It is a guardrail against that mistake, not a sandbox —
-// an absolute path to the same directory under another name still writes.
+// It is a guardrail against that one mistake, not a sandbox. The binary does not
+// know where its own source tree is, so a path reaching the same directory by
+// another route — a symlink, a bind mount — still writes.
 func checkWritePath(p string) error {
 	dir := path.Dir(path.Clean(filepath.ToSlash(p)))
 	if dir == embeddedDirName || path.Base(dir) == embeddedDirName &&

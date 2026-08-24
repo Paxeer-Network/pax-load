@@ -265,6 +265,29 @@ func (s *Scenario) Validate() error {
 	return s.Operations.validate(s.Name, operationsFor(s.Name))
 }
 
+// ValidateRecording rejects a run that would deploy contracts and then fail to
+// record them.
+//
+// WriteChain requires a genesis hash, because half a chain's identity does not
+// identify it. Without this check that requirement is discovered at the end of
+// startup, after every contract is deployed and paid for — so the run leaves
+// contracts on the chain, records none of them, and exits non-zero. Refusing up
+// front costs nothing and leaves the chain untouched.
+//
+// A caller MUST run this after merging command-line flags, because
+// --chain-record-path sets the field this reads.
+func (c *LoadConfig) ValidateRecording() error {
+	if c.ChainRecordPath == "" || c.GenesisHash != "" {
+		return nil
+	}
+	return fmt.Errorf(
+		"chainRecordPath is %q but genesisHash is empty: a chain file needs the "+
+			"genesis hash to identify its chain, so the run would deploy every "+
+			"contract and then fail to write the record. Set genesisHash, or "+
+			"clear chainRecordPath",
+		c.ChainRecordPath)
+}
+
 // ValidateScenarios runs each scenario's Validate and names the scenario that
 // failed. loadConfig calls it after unmarshalling.
 func (c *LoadConfig) ValidateScenarios() error {

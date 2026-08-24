@@ -244,3 +244,35 @@ func TestValidateRejectsUnknownOperation(t *testing.T) {
 	require.NoError(t, err, "a map-typed field accepts the key at parse")
 	require.ErrorContains(t, cfg.ValidateScenarios(), `unknown operation "reads"`)
 }
+
+// TestValidateRecording covers the pairing that would otherwise deploy every
+// contract and then fail on the write.
+func TestValidateRecording(t *testing.T) {
+	cases := []struct {
+		name        string
+		recordPath  string
+		genesisHash string
+		wantErr     bool
+	}{
+		{"neither set", "", "", false},
+		{"recording with an identity", "/dev/stdout", "3f1a", false},
+		{"an identity and no recording", "", "3f1a", false},
+		{"recording with no identity", "/dev/stdout", "", true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &LoadConfig{
+				ChainRecordPath: tc.recordPath,
+				GenesisHash:     tc.genesisHash,
+			}
+			err := cfg.ValidateRecording()
+			if tc.wantErr {
+				require.Error(t, err, "the run would deploy and then fail to record")
+				require.ErrorContains(t, err, "genesisHash")
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
+}

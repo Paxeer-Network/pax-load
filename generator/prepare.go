@@ -16,14 +16,11 @@ import (
 	loadutils "github.com/sei-protocol/sei-load/utils"
 )
 
-// resolveTimeout bounds every chain read the preparation step makes: the code
-// reads that verify recorded addresses, and the reads that record fresh ones.
+// resolveTimeout bounds every chain read the preparation step makes.
 //
-// Without it the step inherits the run context, which carries a deadline only
-// when --duration is set. An endpoint that accepts a connection and never
-// answers would hold startup open with nothing logged. ethclient.Dial over HTTP
-// performs no I/O and its client sets no timeout, so the dial cannot catch that
-// case and this budget is the only thing that does.
+// Nothing else does. ethclient.Dial over HTTP performs no I/O and its client
+// sets no timeout, so an endpoint that accepts a connection and never answers
+// would hold startup open with nothing logged.
 const resolveTimeout = 60 * time.Second
 
 // plan is what one scenario instance will bind, decided before anything deploys.
@@ -78,12 +75,7 @@ func (g *generatorBuilder) prepareAll(ctx context.Context, deployer types.Accoun
 	}
 	defer client.Close()
 
-	var plans []plan
-	err = loadutils.WithinBudget(ctx, resolveTimeout, "contract resolution",
-		func(ctx context.Context) error {
-			plans, err = g.planAll(ctx, reg, client)
-			return err
-		})
+	plans, err := g.planAllWithinBudget(ctx, reg, client)
 	if err != nil {
 		return nil, err
 	}
@@ -98,8 +90,21 @@ func (g *generatorBuilder) prepareAll(ctx context.Context, deployer types.Accoun
 	return results, g.recordDeployments(ctx, client, results)
 }
 
-// planAll decides what every instance binds, and verifies every recorded address.
-// It deploys nothing and sends nothing.
+func (g *generatorBuilder) planAllWithinBudget(ctx context.Context,
+	reg *registry.Registry, client *ethclient.Client,
+) ([]plan, error) {
+	var plans []plan
+	err := loadutils.WithinBudget(ctx, resolveTimeout, "contract resolution",
+		func(ctx context.Context) error {
+			var err error
+			plans, err = g.planAll(ctx, reg, client)
+			return err
+		})
+	return plans, err
+}
+
+// planAll deploys nothing and sends nothing, which is what makes AS-3.3 hold for
+// a profile of more than one scenario.
 func (g *generatorBuilder) planAll(ctx context.Context, reg *registry.Registry,
 	client *ethclient.Client,
 ) ([]plan, error) {
@@ -205,8 +210,6 @@ func (g *generatorBuilder) deployPlanned(ctx context.Context, plans []plan,
 	return results, nil
 }
 
-// bindAll marks every scenario ready and hands each contract scenario its bound
-// instance, using the one client the step already holds.
 func (g *generatorBuilder) bindAll(client *ethclient.Client, results []prepared) error {
 	for _, result := range results {
 		if err := result.instance.Scenario.Ready(g.config); err != nil {
@@ -234,8 +237,6 @@ func contractNameFor(instance *scenarioInstance) string {
 	return strings.ToLower(instance.Config.Name)
 }
 
-// describeHash renders a genesis hash for a log line, naming the empty case
-// rather than printing nothing.
 func describeHash(hash string) string {
 	if hash == "" {
 		return "(empty)"
@@ -243,9 +244,8 @@ func describeHash(hash string) string {
 	return hash
 }
 
-// logRegistrySource says which chain this run matched, and which file supplied
-// it. Listing every chain the registry holds would not answer the question an
-// operator has, which is whether their own chain was found.
+// logRegistrySource reports the chain this run matched, not every chain the
+// registry holds: the operator's question is whether their own chain was found.
 func logRegistrySource(reg *registry.Registry, chainID int64, genesisHash string) {
 	chain, ok := reg.Chain(chainID, genesisHash)
 	if !ok {
@@ -258,9 +258,8 @@ func logRegistrySource(reg *registry.Registry, chainID int64, genesisHash string
 		chain.ChainName, chainID, reg.Sources()[chain.ChainName], len(chain.Contracts))
 }
 
-// mockPrepareAll marks every scenario ready and binds each contract against a
-// nil backend, which is the unit-test path. A nil backend builds transactions
-// and never sends one.
+// mockPrepareAll binds against a nil backend, which builds transactions and
+// never sends one.
 func (g *generatorBuilder) mockPrepareAll() error {
 	for _, instance := range g.instances {
 		if err := instance.Scenario.Ready(g.config); err != nil {
@@ -278,14 +277,12 @@ func (g *generatorBuilder) mockPrepareAll() error {
 // recordDeployments writes a chain file describing what this run deployed, for
 // an operator to review and commit.
 //
-// It writes nothing when the run deployed nothing, and nothing when no path is
-// configured. In a pod the only writable path is /dev/stdout: both the nightly
-// Job and the canary Deployments mount their volumes read-only and set
-// readOnlyRootFilesystem.
-//
 // An ephemeral chain's file is not committed. That chain disappears after the
 // run, so an entry naming it could never verify again, and every later run
 // reading it would fail.
+//
+// In a pod the only writable path is /dev/stdout: both deployed shapes mount
+// their volumes read-only and set readOnlyRootFilesystem.
 func (g *generatorBuilder) recordDeployments(ctx context.Context,
 	client *ethclient.Client, results []prepared,
 ) error {

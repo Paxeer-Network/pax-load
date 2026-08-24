@@ -186,6 +186,15 @@ type Scenario struct {
 	// by operation name. Absent (the default) selects the scenario's first
 	// declared operation; see operation.go.
 	Operations OperationMix `json:"operations,omitempty"`
+	// ContractKey is the name this scenario's contract is recorded under in the
+	// chain file. It defaults to Name.
+	//
+	// Set it where two runs drive one chain and must not share a contract. The
+	// three arctic-1 canary cells are the case: they run one profile against one
+	// chain, so without distinct keys they bind one contract and contend on its
+	// storage. That contention is in neither profile, so all three would measure
+	// a workload nobody configured.
+	ContractKey string `json:"contractKey,omitempty"`
 	// ContractAddress names a contract deployed outside this repo. Set, the run
 	// binds it and consults no registry and deploys nothing. It is the escape
 	// hatch for a contract the registry does not and should not describe.

@@ -436,3 +436,42 @@ func TestContractNameIsCaseInsensitive(t *testing.T) {
 		require.Equal(t, recordedAddress, *tx.EthTx.To())
 	}
 }
+
+// TestContractKeySeparatesTwoRunsOnOneChain asserts the per-cell identity rule.
+// Two profiles driving the same scenario against the same chain get their own
+// contracts when they set distinct contractKeys, which is what keeps each cell's
+// contention its own.
+func TestContractKeySeparatesTwoRunsOnOneChain(t *testing.T) {
+	first := common.HexToAddress("0x0000000000000000000000000000000000000A01")
+	second := common.HexToAddress("0x0000000000000000000000000000000000000A02")
+	chain := newMockChain(t, mockChainConfig{
+		code: map[common.Address][]byte{first: recordedCode, second: recordedCode},
+	})
+
+	// One chain file, two entries, one per cell.
+	path := filepath.Join(t.TempDir(), "chain.json")
+	require.NoError(t, registry.WriteChain(path, registry.Chain{
+		ChainID: testChainID, ChainName: testChainName, GenesisHash: testGenesisHash,
+		Contracts: []registry.Contract{
+			{Name: "storagerw-euw1", Address: first, CodeHash: crypto.Keccak256Hash(recordedCode)},
+			{Name: "storagerw-use2", Address: second, CodeHash: crypto.Keccak256Hash(recordedCode)},
+		},
+	}))
+
+	bound := func(t *testing.T, key string) common.Address {
+		t.Helper()
+		cfg := oneContractConfig(chain, scenarios.StorageRW)
+		cfg.Scenarios[0].ContractKey = key
+		cfg.ChainFiles = []string{path}
+		gen, err := generator.NewGenerator(t.Context(), newTestRng(1), cfg,
+			types.NewAccount(false))
+		require.NoError(t, err)
+		txs := generateN(t, newTestRng(1), gen, 3)
+		require.NotEmpty(t, txs)
+		return *txs[0].EthTx.To()
+	}
+
+	require.Equal(t, first, bound(t, "storagerw-euw1"))
+	require.Equal(t, second, bound(t, "storagerw-use2"))
+	require.Zero(t, chain.txCount(), "a keyed lookup deployed instead of binding")
+}

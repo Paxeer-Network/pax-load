@@ -226,14 +226,17 @@ func (g *generatorBuilder) bindAll(client *ethclient.Client, results []prepared)
 	return nil
 }
 
-// contractNameFor is the key a scenario's contract is recorded under.
+// contractNameFor is the key a scenario's contract is recorded under: its
+// contractKey, or its scenario name.
 //
-// It lowercases the profile's configured name, matching how the scenario factory
-// resolves that same name. Every profile in this repo writes CamelCase, and the
-// scenario constants are lowercase, so keying on the raw string would record
-// "ERC20Conflict" from one profile and miss it from another that wrote
-// "erc20conflict". One vocabulary, one case.
+// It lowercases either, matching how the scenario factory resolves a name. Every
+// profile in this repo writes CamelCase and the scenario constants are
+// lowercase, so keying on the raw string would record "ERC20Conflict" from one
+// profile and miss it from another that wrote "erc20conflict".
 func contractNameFor(instance *scenarioInstance) string {
+	if key := instance.Config.ContractKey; key != "" {
+		return strings.ToLower(key)
+	}
 	return strings.ToLower(instance.Config.Name)
 }
 
